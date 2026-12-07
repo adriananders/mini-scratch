@@ -1,0 +1,32 @@
+---
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  performance-*,
+  cert-*,
+  misc-redundant-expression,
+  misc-unused-using-decls,
+  misc-unconventional-assign-operator,
+  misc-definitions-in-headers,
+  -bugprone-signed-bitwise,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-branch-clone,
+  -bugprone-macro-parentheses,
+  -cert-err33-c,
+  -cert-err58-cpp,
+  -cert-dcl50-cpp,
+  -cert-msc30-c,
+  -cert-msc50-cpp,
+  -cert-msc51-cpp,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -performance-enum-size
+WarningsAsErrors: ''
+HeaderFilterRegex: '^(?!.*/(3rdparty|third_party|JUCE|_deps|vendor|build|agt)/).*'
+CheckOptions:
+  - key: bugprone-unchecked-optional-access.IgnoreSmartPointerDereference
+    value: 'true'
+...

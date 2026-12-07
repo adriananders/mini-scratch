@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Fast native-speed x86_64 -> arm64 cross-compile container on Debian 12 (Bookworm, glibc 2.36).
+# Compiled ARM64 binaries run seamlessly on both Raspberry Pi OS Bookworm (12) and Trixie (13).
+FROM --platform=linux/amd64 debian:bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN dpkg --add-architecture arm64 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        # Host toolchain (CMake, Ninja, native g++ & GUI headers for JUCE's host juceaide bootstrap)
+        build-essential \
+        ca-certificates \
+        cmake \
+        file \
+        git \
+        libasound2-dev \
+        libfontconfig1-dev \
+        libfreetype6-dev \
+        libx11-dev \
+        libxcomposite-dev \
+        libxcursor-dev \
+        libxext-dev \
+        libxinerama-dev \
+        libxrandr-dev \
+        libxrender-dev \
+        ninja-build \
+        pkg-config \
+        # Cross-compiler + QEMU user emulator for VST3 manifest generation & arm64 smoke tests
+        binutils-aarch64-linux-gnu \
+        g++-aarch64-linux-gnu \
+        gcc-aarch64-linux-gnu \
+        pkg-config-aarch64-linux-gnu \
+        qemu-user-static \
+        # Target ARM64 audio, HID, and GUI development libraries
+        libc6-dev:arm64 \
+        libasound2-dev:arm64 \
+        libfontconfig1-dev:arm64 \
+        libfreetype6-dev:arm64 \
+        libgl-dev:arm64 \
+        libudev-dev:arm64 \
+        libx11-dev:arm64 \
+        libxcomposite-dev:arm64 \
+        libxcursor-dev:arm64 \
+        libxext-dev:arm64 \
+        libxinerama-dev:arm64 \
+        libxrandr-dev:arm64 \
+        libxrender-dev:arm64 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace

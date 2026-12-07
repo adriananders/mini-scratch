@@ -1,0 +1,24 @@
+[Unit]
+Description=MiniScratch Headless Portablism Scratch Daemon (Numark Mixtrack Go)
+After=sound.target local-fs.target network.target
+Wants=sound.target
+
+[Service]
+Type=simple
+User=miniscratch
+Group=audio
+SupplementaryGroups=plugdev input
+WorkingDirectory=/media/usb
+ExecStart=/usr/local/bin/miniscratchd --library /media/usb --port 8080
+Restart=on-failure
+RestartSec=2
+
+# Ultra-low-latency Real-Time Audio Scheduling (SC500-class response)
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=90
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+Nice=-15
+
+[Install]
+WantedBy=multi-user.target

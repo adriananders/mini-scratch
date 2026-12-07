@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=MiniScratch
+GenericName=Portablism Scratch Instrument
+Comment=Low-latency JUCE portablism & turntable scratch workstation for Numark MixTrack Go
+Exec=__INSTALL_DIR__/launch_steamdeck.sh
+Path=__INSTALL_DIR__
+Icon=miniscratch
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=scratch;dj;turntable;portablism;mixtrack;midi;
+StartupWMClass=MiniScratch

@@ -1,0 +1,11 @@
+# Allow non-root access to Numark / inMusic (VID 0x15E4) and DIY RP2040 (VID 0x2E8A) HID/MIDI hardware
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="15e4", MODE="0660", GROUP="audio"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="15e4", MODE="0660", GROUP="audio"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2e8a", MODE="0660", GROUP="audio"
+
+# Auto-mount FAT32 / exFAT USB scratch sticks to /media/usb on hot-plug (readable/writable by miniscratch & login user)
+ACTION=="add", KERNEL=="sd[a-z][0-9]", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="vfat|exfat", \
+  RUN+="/bin/mkdir -p /media/usb", \
+  RUN+="/bin/systemd-mount --no-block --automount=no --options=gid=29,umask=000 /dev/%k /media/usb"
+ACTION=="remove", KERNEL=="sd[a-z][0-9]", SUBSYSTEM=="block", \
+  RUN+="/bin/systemd-umount /media/usb"

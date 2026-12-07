@@ -1,0 +1,2161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MiniScratch — Architecture &amp; UI Proposal Deck</title>
+<style>
+  :root {
+    --bg-0: #090b0f;
+    --bg-1: #11151d;
+    --bg-2: #171d28;
+    --bg-3: #1f2736;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --text-0: #f3f6fb;
+    --text-1: #a7b3c7;
+    --text-2: #6f7c92;
+    --amber: #ff6b00;
+    --amber-glow: rgba(255, 107, 0, 0.24);
+    --cyan: #00e5ff;
+    --cyan-glow: rgba(0, 229, 255, 0.2);
+    --emerald: #10e88a;
+    --emerald-glow: rgba(16, 232, 138, 0.18);
+    --magenta: #ff2a85;
+    --magenta-glow: rgba(255, 42, 133, 0.22);
+    --violet: #9d6bff;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg-0);
+    color: var(--text-0);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Deck Stage */
+  #deck-shell {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(900px 500px at 15% 10%, rgba(255, 107, 0, 0.08), transparent 60%),
+      radial-gradient(800px 500px at 85% 90%, rgba(0, 229, 255, 0.08), transparent 60%),
+      var(--bg-0);
+  }
+
+  #stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 24px 10px;
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    width: min(1280px, calc(100vw - 48px));
+    height: min(740px, calc(100vh - 86px));
+    background: linear-gradient(160deg, rgba(21, 26, 36, 0.96), rgba(11, 14, 20, 0.98));
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    padding: 28px 34px 24px;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(36px) scale(0.985);
+    transition: opacity 0.32s cubic-bezier(.2,.8,.2,1), transform 0.32s cubic-bezier(.2,.8,.2,1);
+    overflow: hidden;
+  }
+
+  .slide.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0) scale(1);
+    z-index: 2;
+  }
+  .slide.prev {
+    opacity: 0;
+    transform: translateX(-36px) scale(0.985);
+  }
+
+  /* Slide Header */
+  .slide-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    flex-shrink: 0;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .eyebrow .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  h1, h2 {
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+  }
+  h2 { font-size: 25px; color: var(--text-0); }
+  .slide-sub { font-size: 13px; color: var(--text-1); margin-top: 3px; }
+  .slide-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    color: var(--text-1);
+    background: rgba(255,255,255,0.03);
+    white-space: nowrap;
+  }
+
+  .slide-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+
+  /* Bottom Nav Bar */
+  #nav-bar {
+    height: 54px;
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    background: rgba(9, 11, 15, 0.92);
+    backdrop-filter: blur(10px);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+  .nav-brand {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-1);
+  }
+  .nav-brand strong { color: var(--text-0); letter-spacing: 0.08em; }
+  .nav-brand .led { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+
+  .progress-wrap {
+    flex: 1;
+    max-width: 440px;
+    margin: 0 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .progress-track {
+    flex: 1;
+    height: 5px;
+    background: var(--bg-3);
+    border-radius: 99px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 9%;
+    background: linear-gradient(90deg, var(--amber), var(--magenta), var(--cyan));
+    transition: width 0.28s ease;
+  }
+  #slide-counter {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-1);
+    min-width: 52px;
+    text-align: right;
+  }
+
+  .nav-controls { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    background: var(--bg-2);
+    color: var(--text-0);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: var(--bg-3); border-color: rgba(255,255,255,0.32); }
+  .btn.active { border-color: var(--amber); color: var(--amber); background: rgba(255,107,0,0.12); }
+
+  /* Utility Grids & Cards */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .card-amber { border-color: rgba(255,107,0,0.38); background: linear-gradient(180deg, rgba(255,107,0,0.08), rgba(255,255,255,0.02)); }
+  .card-cyan { border-color: rgba(0,229,255,0.35); background: linear-gradient(180deg, rgba(0,229,255,0.07), rgba(255,255,255,0.02)); }
+  .card-emerald { border-color: rgba(16,232,138,0.35); background: linear-gradient(180deg, rgba(16,232,138,0.07), rgba(255,255,255,0.02)); }
+  .card-magenta { border-color: rgba(255,42,133,0.35); background: linear-gradient(180deg, rgba(255,42,133,0.07), rgba(255,255,255,0.02)); }
+
+  .card-title {
+    font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+    padding: 3px 8px; border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: rgba(255,255,255,0.04);
+    color: var(--text-1);
+    white-space: nowrap;
+  }
+  .pill.amber { border-color: rgba(255,107,0,0.5); color: #ff9c54; background: rgba(255,107,0,0.14); }
+  .pill.cyan { border-color: rgba(0,229,255,0.5); color: #67f0ff; background: rgba(0,229,255,0.12); }
+  .pill.emerald { border-color: rgba(16,232,138,0.5); color: #5ef5b0; background: rgba(16,232,138,0.12); }
+  .pill.magenta { border-color: rgba(255,42,133,0.5); color: #ff77b1; background: rgba(255,42,133,0.14); }
+
+  ul.clean { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-1); line-height: 1.42; }
+  ul.clean li { position: relative; padding-left: 14px; }
+  ul.clean li::before {
+    content: ""; position: absolute; left: 0; top: 7px;
+    width: 5px; height: 5px; border-radius: 50%; background: var(--amber);
+  }
+  ul.clean.cyan li::before { background: var(--cyan); }
+  ul.clean.emerald li::before { background: var(--emerald); }
+  ul.clean.magenta li::before { background: var(--magenta); }
+  ul.clean strong { color: var(--text-0); }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: rgba(255,255,255,0.07);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #9be8ff;
+  }
+
+  /* Slide 1 Hero */
+  .hero-wrap {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 28px;
+    align-items: center;
+  }
+  .hero-title {
+    font-size: 56px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1.02;
+    background: linear-gradient(120deg, #ffffff 10%, #ffb072 52%, #00e5ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 8px 0 14px;
+  }
+  .hero-desc { font-size: 15.5px; color: var(--text-1); line-height: 1.55; max-width: 590px; }
+  .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .hero-meta {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+  .metric-box .val { font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--text-0); }
+  .metric-box .lbl { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
+
+  @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .vinyl-spin { transform-origin: 180px 180px; animation: spinSlow 4.2s linear infinite; }
+  .vinyl-spin-fast { transform-origin: 60px 60px; animation: spinSlow 1.8s linear infinite; }
+  .vinyl-spin-rev { transform-origin: 60px 60px; animation: spinSlow 2.1s linear infinite; }
+
+  /* Interactive Mixtrack Go Schematic (Slide 3) */
+  .mtg-chassis {
+    background: linear-gradient(180deg, #1b2029, #101319);
+    border: 1.5px solid #353f52;
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-shadow: inset 0 2px 10px rgba(255,255,255,0.05), 0 16px 40px rgba(0,0,0,0.5);
+    display: grid;
+    grid-template-columns: 1.35fr 0.95fr 1.35fr;
+    gap: 14px;
+    position: relative;
+  }
+  .hw-zone {
+    cursor: pointer;
+    transition: all 0.16s ease;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 10px;
+    background: rgba(255,255,255,0.03);
+  }
+  .hw-zone:hover, .hw-zone.selected {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 2px rgba(255,107,0,0.28), 0 0 18px rgba(255,107,0,0.2);
+    background: rgba(255,107,0,0.11);
+  }
+  .hw-zone.cyan-z:hover, .hw-zone.cyan-z.selected {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 2px rgba(0,229,255,0.25), 0 0 18px rgba(0,229,255,0.18);
+    background: rgba(0,229,255,0.1);
+  }
+  .hw-deck {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 8px;
+    padding: 10px;
+    background: rgba(0,0,0,0.28);
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.07);
+  }
+  .hw-mid {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    padding: 10px;
+    background: rgba(0,0,0,0.34);
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .hw-knob {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #4b5568, #191e27);
+    border: 1.5px solid #59657d;
+    position: relative;
+    margin: 0 auto;
+  }
+  .hw-knob::after {
+    content: ""; position: absolute; left: 50%; top: 3px; width: 2px; height: 9px;
+    background: var(--cyan); transform: translateX(-50%); border-radius: 2px;
+  }
+  .hw-jog {
+    width: 112px; height: 112px; border-radius: 50%;
+    background:
+      radial-gradient(circle at 50% 50%, #262c38 0 24%, #11151d 25% 58%, #2e3645 59% 74%, #181d27 75% 100%);
+    border: 2px solid #4c5870;
+    margin: 0 auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 9px; color: var(--text-1);
+    position: relative;
+  }
+  .hw-jog::after {
+    content: ""; position: absolute; top: 8px; left: 50%; width: 4px; height: 16px;
+    background: var(--amber); border-radius: 2px; transform: translateX(-50%);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  .hw-pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .hw-pad {
+    height: 28px; border-radius: 6px;
+    background: #1b2230; border: 1px solid #455168;
+    font-family: var(--font-mono); font-size: 9.5px; color: var(--text-0);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .hw-pad.lit-a { background: rgba(255,107,0,0.24); border-color: var(--amber); }
+  .hw-pad.lit-c { background: rgba(0,229,255,0.2); border-color: var(--cyan); }
+  .hw-mini-btn {
+    padding: 4px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 9px;
+    background: #1d2330; border: 1px solid #445066; color: var(--text-1); text-align: center;
+  }
+  .hw-inspector {
+    display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 12px;
+    background: rgba(11, 14, 21, 0.9);
+    border: 1px solid var(--amber);
+    border-radius: 12px;
+    padding: 12px 16px;
+    box-shadow: 0 0 24px rgba(255,107,0,0.12);
+  }
+
+  /* Plugin Mockup Frame (Slide 6 & 7) */
+  .plugin-win {
+    flex: 1;
+    background: #0b0e13;
+    border: 1.5px solid #2e3748;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.6);
+  }
+  .plugin-bar {
+    height: 36px;
+    background: #141923;
+    border-bottom: 1px solid var(--line);
+    padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 11px;
+  }
+  .mac-dots { display: flex; gap: 6px; }
+  .mac-dots span { width: 10px; height: 10px; border-radius: 50%; background: #374151; }
+  .mac-dots span:nth-child(1) { background: #ff5f57; }
+  .mac-dots span:nth-child(2) { background: #febc2e; }
+  .mac-dots span:nth-child(3) { background: #28c840; }
+
+  .toggle-chip {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    padding: 4px 8px; border-radius: 6px;
+    border: 1px solid #39445a; background: #19202e; color: var(--text-1);
+    cursor: pointer; user-select: none; transition: all 0.14s ease;
+  }
+  .toggle-chip:hover { border-color: #6b7a99; color: var(--text-0); }
+  .toggle-chip.on-amber { background: rgba(255,107,0,0.22); border-color: var(--amber); color: #ffb37a; }
+  .toggle-chip.on-cyan { background: rgba(0,229,255,0.18); border-color: var(--cyan); color: #7ef3ff; }
+  .toggle-chip.on-emerald { background: rgba(16,232,138,0.2); border-color: var(--emerald); color: #74f8bc; }
+  .toggle-chip.on-magenta { background: rgba(255,42,133,0.22); border-color: var(--magenta); color: #ff8cc0; }
+
+  .battle-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 290px 1fr;
+    gap: 10px;
+    padding: 10px 12px;
+    min-height: 0;
+  }
+  .deck-panel {
+    background: #10151e;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+  .mixer-panel {
+    background: #0e131b;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    padding: 10px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+
+  .xfader-slider {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 10px;
+    background: #1b2333; border-radius: 99px; outline: none;
+    border: 1px solid #3c475f;
+  }
+  .xfader-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 26px; height: 22px; border-radius: 5px;
+    background: linear-gradient(180deg, #e5ebf5, #98a6bd);
+    border: 2px solid var(--amber);
+    cursor: ew-resize;
+    box-shadow: 0 0 12px rgba(255,107,0,0.45);
+  }
+
+  .meter-bar {
+    height: 8px; background: #18202f; border-radius: 4px; overflow: hidden;
+  }
+  .meter-fill { height: 100%; transition: width 0.06s linear; }
+
+  /* Tables */
+  table.spec-table {
+    width: 100%; border-collapse: collapse; font-size: 11.5px;
+  }
+  table.spec-table th {
+    text-align: left; font-family: var(--font-mono); font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-2); padding: 6px 8px; border-bottom: 1px solid var(--line-strong);
+  }
+  table.spec-table td {
+    padding: 6px 8px; border-bottom: 1px solid var(--line); color: var(--text-1); vertical-align: top;
+  }
+  table.spec-table td strong { color: var(--text-0); }
+
+  /* Mobile Device Mockups (Slide 8) */
+  .device-frame {
+    background: #080a0e;
+    border: 3px solid #353f54;
+    border-radius: 26px;
+    padding: 12px;
+    box-shadow: 0 22px 50px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+
+  /* Overview Modal */
+  #overview-modal {
+    position: fixed; inset: 0;
+    background: rgba(6, 8, 12, 0.94);
+    backdrop-filter: blur(14px);
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+    padding: 28px 36px;
+  }
+  #overview-modal.open { display: flex; }
+  .ov-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    overflow-y: auto;
+    margin-top: 16px;
+  }
+  .ov-card {
+    background: var(--bg-1);
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    padding: 14px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+  .ov-card:hover, .ov-card.current { border-color: var(--amber); background: rgba(255,107,0,0.08); }
+  .ov-num { font-family: var(--font-mono); font-size: 11px; color: var(--amber); }
+  .ov-title { font-size: 14px; font-weight: 700; color: var(--text-0); }
+  .ov-sub { font-size: 11.5px; color: var(--text-2); line-height: 1.35; }
+
+  /* Mode Switch Tabs */
+  .seg-tabs { display: inline-flex; background: #121722; border: 1px solid var(--line-strong); border-radius: 8px; padding: 3px; gap: 4px; }
+  .seg-tab {
+    font-family: var(--font-mono); font-size: 11px; padding: 5px 12px; border-radius: 6px;
+    color: var(--text-1); cursor: pointer; border: none; background: transparent; transition: all 0.15s;
+  }
+  .seg-tab.active { background: var(--amber); color: #0b0d10; font-weight: 700; }
+  .seg-tab.active.cyan-tab { background: var(--cyan); color: #091016; }
+
+  /* Print fallback */
+  @media print {
+    html, body { overflow: visible; height: auto; }
+    #nav-bar, #overview-modal { display: none !important; }
+    #stage { display: block; padding: 0; overflow: visible; }
+    .slide {
+      position: relative; opacity: 1 !important; transform: none !important;
+      pointer-events: auto; width: 100%; height: auto; min-height: 700px;
+      page-break-after: always; margin-bottom: 16px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="deck-shell">
+  <div id="stage">
+
+    <!-- ===================== SLIDE 1: COVER ===================== -->
+    <section class="slide active" data-title="MiniScratch Vision & Scope" data-sub="Portablism & DAW-Recordable JUCE Scratch Suite for Numark Mixtrack Go">
+      <div class="hero-wrap">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> DESIGN PROPOSAL · JUCE C++20 · PORTABLISM + DAW</div>
+          <h1 class="hero-title">MINISCRATCH</h1>
+          <p class="hero-desc">
+            Turning the <strong>$99 Numark Mixtrack Go</strong> into a pro-grade, multi-platform
+            <strong>portablism scratch instrument</strong> and <strong>bit-accurate DAW-recordable scratch plugin</strong>—fusing
+            the headless agility of the <strong>SC500</strong>, the expressive digital tools of the <strong>Shinobi Fader M</strong>,
+            and the battle-tested DSP heritage of <strong>Mixxx</strong>.
+          </p>
+          <div class="hero-badges">
+            <span class="pill amber">macOS · Standalone · VST3 · AU</span>
+            <span class="pill cyan">Windows · Standalone · VST3</span>
+            <span class="pill emerald">Raspberry Pi · Headless Daemon</span>
+            <span class="pill magenta">iOS / iPadOS · App + AUv3 + BLE</span>
+          </div>
+          <div class="hero-meta">
+            <div class="metric-box">
+              <div class="val" style="color:var(--amber);">MIDI + HID</div>
+              <div class="lbl">Ableton Record + 1kHz Direct</div>
+            </div>
+            <div class="metric-box">
+              <div class="val" style="color:var(--cyan);">100% HW</div>
+              <div class="lbl">Stems · Fade FX · 5 Pad Modes</div>
+            </div>
+            <div class="metric-box">
+              <div class="val" style="color:var(--emerald);">&lt; 3 ms</div>
+              <div class="lbl">Sub-Sample Cut-In &amp; Resampling</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Animated Battle Platter Hero SVG -->
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <svg viewBox="0 0 360 360" width="350" height="350" style="filter:drop-shadow(0 24px 48px rgba(0,0,0,0.75));">
+            <defs>
+              <radialGradient id="platterGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#1d2431"/>
+                <stop offset="68%" stop-color="#0d1016"/>
+                <stop offset="88%" stop-color="#1c222e"/>
+                <stop offset="100%" stop-color="#0a0d12"/>
+              </radialGradient>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ff6b00"/>
+                <stop offset="50%" stop-color="#ff2a85"/>
+                <stop offset="100%" stop-color="#00e5ff"/>
+              </linearGradient>
+            </defs>
+            <!-- Outer Glow Ring -->
+            <circle cx="180" cy="180" r="168" fill="none" stroke="url(#ringGrad)" stroke-width="2.5" opacity="0.85" stroke-dasharray="18 6 4 6"/>
+            <circle cx="180" cy="180" r="158" fill="url(#platterGrad)" stroke="#384359" stroke-width="2"/>
+            <!-- Vinyl Grooves -->
+            <g class="vinyl-spin">
+              <circle cx="180" cy="180" r="144" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+              <circle cx="180" cy="180" r="130" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+              <circle cx="180" cy="180" r="116" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+              <circle cx="180" cy="180" r="102" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+              <circle cx="180" cy="180" r="88" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+              <!-- Gloss reflection wedge -->
+              <path d="M180,180 L65,75 A155,155 0 0,1 135,34 Z" fill="rgba(255,255,255,0.045)"/>
+              <path d="M180,180 L295,285 A155,155 0 0,1 225,326 Z" fill="rgba(0,229,255,0.045)"/>
+              <!-- Center Battle Label -->
+              <circle cx="180" cy="180" r="56" fill="#141923" stroke="#ff6b00" stroke-width="2.5"/>
+              <circle cx="180" cy="180" r="44" fill="none" stroke="rgba(255,107,0,0.35)" stroke-dasharray="4 4"/>
+              <!-- Glowing Cue Sticker Marker -->
+              <rect x="174" y="34" width="12" height="90" rx="6" fill="#ff6b00" style="filter:drop-shadow(0 0 10px #ff6b00);"/>
+              <circle cx="180" cy="180" r="8" fill="#e5ebf5"/>
+              <text x="180" y="213" text-anchor="middle" fill="#a7b3c7" font-family="monospace" font-size="9" letter-spacing="2">33⅓ · ±100%</text>
+            </g>
+            <!-- Static Needle Reference -->
+            <polygon points="180,4 173,20 187,20" fill="#00e5ff" style="filter:drop-shadow(0 0 8px #00e5ff);"/>
+          </svg>
+          <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-2);margin-top:4px;">
+            Use <span style="color:var(--text-0);">← / →</span> keys · Press <span style="color:var(--text-0);">O</span> for Slide Grid · Interactive Mockups Inside
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 2: PRODUCT VISION & DNA ===================== -->
+    <section class="slide" data-title="Product Vision & DNA Synthesis" data-sub="Combining Mixtrack Go hardware, SC500 portablism, Shinobi expressiveness, and Mixxx DSP">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 01 · RESEARCH SYNTHESIS</div>
+          <h2>Four Pillars Fused Into One Scratch Ecosystem</h2>
+          <div class="slide-sub">Why settle for a consumer DJ app when a $99 pocket controller can rival dedicated portablism gear &amp; record directly into Ableton?</div>
+        </div>
+        <span class="slide-tag">DNA MATRIX</span>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2" style="flex:1;">
+          <div class="card card-amber">
+            <div class="card-title"><span>1. Numark Mixtrack Go</span><span class="pill amber">HARDWARE CANVAS · $99</span></div>
+            <ul class="clean">
+              <li><strong>Ultra-Compact 2-Deck Chassis:</strong> <code>324 × 93 × 40 mm</code>, <code>600 g</code>, identical non-mirrored decks for consistent muscle memory.</li>
+              <li><strong>Capacitive-Touch Platters:</strong> Top touch for instant scratch/grab; outer rim for fine cue nudge &amp; pitch bend.</li>
+              <li><strong>Built-In 24-bit / 48 kHz 4-Ch Audio:</strong> Separate 3.5mm Main Out (Ch 1–2) &amp; Headphone PFL Out (Ch 3–4).</li>
+              <li><strong>USB-C + Bluetooth LE MIDI:</strong> Wired plug-and-play or wireless off a 5V power bank; bundled phone stand!</li>
+              <li><strong>Pro-Class Surface Extras:</strong> Dedicated <strong>Acapella / Instrumental</strong> Stems buttons, <strong>Fade FX</strong>, 4 Pads × 5 Modes, Filter/Low EQ.</li>
+            </ul>
+          </div>
+          <div class="card card-cyan">
+            <div class="card-title"><span>2. Portablism Gear SC500</span><span class="pill cyan">HEADLESS PORTABLISM DNA</span></div>
+            <ul class="clean cyan">
+              <li><strong>Zero-Screen Boot-and-Cut:</strong> Raspberry Pi Zero 2 W / Pi 4 boots in &lt; 6s straight into Scratch + Beat decks.</li>
+              <li><strong>USB Stick Drop-In Library:</strong> Plug any FAT32/exFAT drive with <code>/samples/</code>, <code>/beats/</code>, <code>/stems/</code>, and <code>miniscratch.json</code>.</li>
+              <li><strong>InnoFader-Style Cut Curve:</strong> Programmable digital cut-in lag (<code>0.5%–15%</code>), <strong>Dual-Side Cut</strong>, <strong>Hamster</strong>, and <strong>Cut-Beat</strong> mode.</li>
+              <li><strong>Turntablist Essentials:</strong> <code>±100%</code> Ultra-Pitch, 4 instant Hot Cues, Jog Reverse, Sticker Drift Correction, Shift + Random Sample, and direct WAV recording.</li>
+            </ul>
+          </div>
+          <div class="card card-magenta">
+            <div class="card-title"><span>3. NKYC Shinobi Fader M + DJ</span><span class="pill magenta">EXPRESSIVE DIGITAL TOOLS</span></div>
+            <ul class="clean magenta">
+              <li><strong>Pitch Synth (Tone Play):</strong> Turn Pads 1–4 (or DAW MIDI keyboard) into musical semitone steps for melodic scratching.</li>
+              <li><strong>Transformer Gate Buttons:</strong> Instant rhythmic kill-switches independent of crossfader travel.</li>
+              <li><strong>Fader Start &amp; Flip Mode:</strong> Auto-trigger cues on fader open; 1-button left/right deck &amp; hamster swap.</li>
+              <li><strong>Training Mode &amp; Calibration:</strong> Visual scratch-pattern trainer + PFL metronome + interactive cut-lag calibration wizard.</li>
+              <li><strong>Mobile Touch Fallback:</strong> Multi-touch platter &amp; virtual battle fader on iOS/iPadOS when away from hardware.</li>
+            </ul>
+          </div>
+          <div class="card card-emerald">
+            <div class="card-title"><span>4. Mixxx (mixxxdj/mixxx)</span><span class="pill emerald">OPEN-SOURCE ENGINE LINEAGE</span></div>
+            <ul class="clean emerald">
+              <li><strong>Alpha-Beta Slipmat Physics:</strong> Proven <code>scratchEnable / scratchTick</code> velocity observer smoothed for micro-platters.</li>
+              <li><strong>HID Polling Architecture:</strong> <code>hidapi</code> non-blocking background I/O thread model (<code>HidDevice</code> / <code>HidIoThread</code>).</li>
+              <li><strong>Numark / Serato SysEx Blueprint:</strong> Startup state-dump handshake (<code>F0 00 20 7F 03 01 F7</code>) &amp; LED feedback conventions.</li>
+              <li><strong>4-Stem &amp; FX Architecture:</strong> Native <code>.stem.mp4</code> routing + Biquad Filter, Echo, Phaser, Flanger, Brake DSP.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 3: INTERACTIVE MIXTRACK GO MAP ===================== -->
+    <section class="slide" data-title="Interactive Mixtrack Go Hardware Map" data-sub="100% hardware feature utilization — click or hover any control to inspect Normal & Shift layers">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 02 · 100% HARDWARE UTILIZATION</div>
+          <h2>Numark Mixtrack Go — Interactive Portablism Control Map</h2>
+          <div class="slide-sub">Click or hover any physical zone below to inspect Primary Function, Shift Layer, and LED/Audio feedback.</div>
+        </div>
+        <span class="slide-tag">INTERACTIVE SCHEMATIC</span>
+      </div>
+      <div class="slide-body" style="justify-content:space-between;">
+        <!-- Top-Panel Interactive Hardware Chassis -->
+        <div class="mtg-chassis">
+          <!-- LEFT DECK (DECK 1 - SCRATCH) -->
+          <div class="hw-deck">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="pill amber" style="font-size:9.5px;">DECK 1 · SCRATCH</span>
+              <div style="display:flex;gap:5px;">
+                <div class="hw-zone" data-hw="stems" style="padding:4px 7px;font-family:var(--font-mono);font-size:9px;color:#5ef5b0;">ACAPELLA</div>
+                <div class="hw-zone" data-hw="stems" style="padding:4px 7px;font-family:var(--font-mono);font-size:9px;color:#67f0ff;">INST</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 50px;gap:8px;align-items:center;">
+              <div class="hw-zone selected" data-hw="jog" style="padding:8px;text-align:center;">
+                <div class="hw-jog"><span>CAPACITIVE</span><span style="color:var(--amber);font-weight:700;">JOG 1</span></div>
+              </div>
+              <div class="hw-zone" data-hw="pitch" style="padding:6px 4px;height:122px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;">
+                <span style="font-family:var(--font-mono);font-size:8px;color:var(--text-2);">±100%</span>
+                <div style="width:6px;flex:1;margin:4px 0;background:#262f40;border-radius:3px;position:relative;">
+                  <div style="position:absolute;top:44%;left:-6px;width:18px;height:8px;background:#e2e8f0;border:1px solid var(--amber);border-radius:2px;"></div>
+                </div>
+                <span style="font-family:var(--font-mono);font-size:8px;color:var(--amber);">PITCH</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div class="hw-zone" data-hw="transport" style="padding:5px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+                <div class="hw-mini-btn">SHIFT</div>
+                <div class="hw-mini-btn" style="border-color:var(--cyan);color:var(--cyan);">SYNC</div>
+                <div class="hw-mini-btn" style="border-color:var(--amber);color:var(--amber);">CUE</div>
+                <div class="hw-mini-btn" style="border-color:var(--emerald);color:var(--emerald);">PLAY</div>
+              </div>
+              <div class="hw-zone" data-hw="pads" style="padding:6px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-family:var(--font-mono);font-size:8.5px;color:var(--text-2);">
+                  <span>PAD MODE (5 BANKS)</span><span style="color:var(--amber);">CUES · SYNTH · FX · STEMS</span>
+                </div>
+                <div class="hw-pads">
+                  <div class="hw-pad lit-a">1</div><div class="hw-pad lit-a">2</div>
+                  <div class="hw-pad lit-a">3</div><div class="hw-pad lit-a">4</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CENTER MIXER -->
+          <div class="hw-mid">
+            <div class="hw-zone cyan-z" data-hw="browse" style="padding:7px;text-align:center;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <div class="hw-mini-btn" style="flex:1;">LOAD 1</div>
+                <div class="hw-knob" style="width:32px;height:32px;border-color:var(--amber);"></div>
+                <div class="hw-mini-btn" style="flex:1;">LOAD 2</div>
+              </div>
+              <div style="font-family:var(--font-mono);font-size:8.5px;color:var(--text-2);margin-top:4px;">BROWSE PUSH-ENCODER · RANDOM</div>
+            </div>
+
+            <div class="hw-zone cyan-z" data-hw="mixer" style="padding:7px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;">
+                <div><div class="hw-knob"></div><div style="font-family:var(--font-mono);font-size:8px;color:var(--text-2);margin-top:3px;">FILTER/LOW 1</div></div>
+                <div><div class="hw-knob"></div><div style="font-family:var(--font-mono);font-size:8px;color:var(--text-2);margin-top:3px;">FILTER/LOW 2</div></div>
+                <div><div class="hw-knob"></div><div style="font-family:var(--font-mono);font-size:8px;color:var(--text-2);margin-top:3px;">LVL 1 / MAIN</div></div>
+                <div><div class="hw-knob"></div><div style="font-family:var(--font-mono);font-size:8px;color:var(--text-2);margin-top:3px;">LVL 2 / CUE</div></div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <div class="hw-zone cyan-z" data-hw="io" style="padding:6px;text-align:center;font-family:var(--font-mono);font-size:8.5px;color:var(--cyan);">
+                PFL 1 · PFL 2<br><span style="color:var(--text-2);font-size:8px;">USB-C · BLE · 4-CH</span>
+              </div>
+              <div class="hw-zone" data-hw="fadefx" style="padding:6px;text-align:center;font-family:var(--font-mono);font-size:8.5px;color:#ff77b1;border-color:rgba(255,42,133,0.4);">
+                FADE FX<br><span style="color:var(--text-2);font-size:8px;">XFADE TRANSITION</span>
+              </div>
+            </div>
+
+            <div class="hw-zone" data-hw="xfader" style="padding:8px 10px;text-align:center;">
+              <div style="height:10px;background:#0a0d12;border-radius:99px;border:1px solid #3c475f;position:relative;margin-bottom:4px;">
+                <div style="position:absolute;left:14%;top:-5px;width:22px;height:18px;background:linear-gradient(180deg,#f1f5f9,#94a3b8);border:2px solid var(--amber);border-radius:4px;"></div>
+              </div>
+              <div style="font-family:var(--font-mono);font-size:9px;color:var(--amber);font-weight:700;">CROSSFADER · RAZOR CUT-IN · DUAL-CUT</div>
+            </div>
+          </div>
+
+          <!-- RIGHT DECK (DECK 2 - BEAT / LOOPER OR DUAL SCRATCH) -->
+          <div class="hw-deck">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="pill cyan" style="font-size:9.5px;">DECK 2 · BEAT / JUGGLE</span>
+              <div style="display:flex;gap:5px;">
+                <div class="hw-zone cyan-z" data-hw="stems" style="padding:4px 7px;font-family:var(--font-mono);font-size:9px;color:#5ef5b0;">ACAPELLA</div>
+                <div class="hw-zone cyan-z" data-hw="stems" style="padding:4px 7px;font-family:var(--font-mono);font-size:9px;color:#67f0ff;">INST</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 50px;gap:8px;align-items:center;">
+              <div class="hw-zone cyan-z" data-hw="jog" style="padding:8px;text-align:center;">
+                <div class="hw-jog" style="border-color:#2e6b7c;"><span>CAPACITIVE</span><span style="color:var(--cyan);font-weight:700;">JOG 2</span></div>
+              </div>
+              <div class="hw-zone cyan-z" data-hw="pitch" style="padding:6px 4px;height:122px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;">
+                <span style="font-family:var(--font-mono);font-size:8px;color:var(--text-2);">±100%</span>
+                <div style="width:6px;flex:1;margin:4px 0;background:#262f40;border-radius:3px;position:relative;">
+                  <div style="position:absolute;top:52%;left:-6px;width:18px;height:8px;background:#e2e8f0;border:1px solid var(--cyan);border-radius:2px;"></div>
+                </div>
+                <span style="font-family:var(--font-mono);font-size:8px;color:var(--cyan);">PITCH</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div class="hw-zone cyan-z" data-hw="transport" style="padding:5px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+                <div class="hw-mini-btn">SHIFT</div>
+                <div class="hw-mini-btn" style="border-color:var(--cyan);color:var(--cyan);">SYNC</div>
+                <div class="hw-mini-btn" style="border-color:var(--magenta);color:#ff77b1;">CUE/REC</div>
+                <div class="hw-mini-btn" style="border-color:var(--emerald);color:var(--emerald);">PLAY</div>
+              </div>
+              <div class="hw-zone cyan-z" data-hw="pads" style="padding:6px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-family:var(--font-mono);font-size:8.5px;color:var(--text-2);">
+                  <span>PAD MODE (5 BANKS)</span><span style="color:var(--cyan);">LOOPS · CUES · STEMS</span>
+                </div>
+                <div class="hw-pads">
+                  <div class="hw-pad lit-c">1/4</div><div class="hw-pad lit-c">1/2</div>
+                  <div class="hw-pad lit-c">1B</div><div class="hw-pad lit-c">4B</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Control Inspector Panel -->
+        <div class="hw-inspector" id="hw-inspector">
+          <div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);letter-spacing:0.1em;margin-bottom:4px;">SELECTED HARDWARE CONTROL</div>
+            <div id="hwi-name" style="font-size:16px;font-weight:700;color:var(--text-0);">Capacitive-Touch Jog Wheels (Top + Rim)</div>
+            <div id="hwi-desc" style="font-size:12px;color:var(--text-1);margin-top:4px;line-height:1.4;">
+              Top plate engages instant alpha-beta slipmat scratch physics with sticker-drift clamping and spinback inertia; outer rim nudges BPM or micro-trims cue sticker.
+            </div>
+          </div>
+          <div style="border-left:1px solid var(--line);padding-left:14px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);letter-spacing:0.1em;margin-bottom:4px;">SHIFT LAYER (HOLD SHIFT)</div>
+            <div id="hwi-shift" style="font-size:12px;color:var(--text-1);line-height:1.45;">
+              <strong>Shift + Top Jog:</strong> High-speed needle-drop scrubbing through long skipless scratch sentences.<br>
+              <strong>Shift + Outer Rim:</strong> Live FX depth / resonance sweep.
+            </div>
+          </div>
+          <div style="border-left:1px solid var(--line);padding-left:14px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--emerald);letter-spacing:0.1em;margin-bottom:4px;">PROTOCOL &amp; FEEDBACK</div>
+            <div id="hwi-proto" style="font-size:12px;color:var(--text-1);line-height:1.45;">
+              <strong>MIDI Mode:</strong> 14-bit Pitch Bend (anchored phase) + CC 64 Touch Gate.<br>
+              <strong>HID / Direct:</strong> 1 kHz SPSC timestamped ticks + zero drift.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 4: CROSS-PLATFORM ARCHITECTURE ===================== -->
+    <section class="slide" data-title="Cross-Platform & Headless Architecture" data-sub="Single C++20 / JUCE core targeting macOS, Windows, Headless Raspberry Pi, and iOS/iPadOS">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 03 · SYSTEM ARCHITECTURE</div>
+          <h2>One Real-Time Core · Five Platforms · Headful &amp; Headless</h2>
+          <div class="slide-sub">~85% shared C++20 codebase (`libminiscratch_core`) strictly decoupled from GUI &amp; OS frameworks.</div>
+        </div>
+        <span class="slide-tag">JUCE 8 + CMake</span>
+      </div>
+      <div class="slide-body">
+        <!-- Layered Architecture Diagram -->
+        <div class="card" style="padding:12px 14px;gap:10px;">
+          <div class="grid-4" style="gap:10px;">
+            <div style="background:rgba(255,107,0,0.1);border:1px solid rgba(255,107,0,0.4);border-radius:10px;padding:10px;">
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);font-weight:700;">macOS (ARM64 + x64)</div>
+              <div style="font-size:12px;font-weight:700;margin:3px 0;">Standalone · VST3 · AU</div>
+              <div style="font-size:11px;color:var(--text-1);">Visage 60fps Metal UI · CoreAudio · CoreMIDI (USB/BLE) · IOKit HID</div>
+            </div>
+            <div style="background:rgba(0,229,255,0.09);border:1px solid rgba(0,229,255,0.4);border-radius:10px;padding:10px;">
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);font-weight:700;">WINDOWS (x64 / ARM64)</div>
+              <div style="font-size:12px;font-weight:700;margin:3px 0;">Standalone · VST3</div>
+              <div style="font-size:11px;color:var(--text-1);">Visage D3D11 / Direct2D · ASIO &amp; WASAPI Excl · WinRT MIDI · Win32 HID</div>
+            </div>
+            <div style="background:rgba(16,232,138,0.09);border:1px solid rgba(16,232,138,0.4);border-radius:10px;padding:10px;">
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--emerald);font-weight:700;">RASPBERRY PI (HEADLESS)</div>
+              <div style="font-size:12px;font-weight:700;margin:3px 0;">miniscratchd Daemon</div>
+              <div style="font-size:11px;color:var(--text-1);">Zero X11/GUI · ALSA hw: + hidraw · udev USB Stick · Web UI (:8080)</div>
+            </div>
+            <div style="background:rgba(255,42,133,0.1);border:1px solid rgba(255,42,133,0.4);border-radius:10px;padding:10px;">
+              <div style="font-family:var(--font-mono);font-size:10px;color:#ff77b1;font-weight:700;">iOS &amp; iPadOS</div>
+              <div style="font-size:12px;font-weight:700;margin:3px 0;">Universal App + AUv3</div>
+              <div style="font-size:11px;color:var(--text-1);">VisageMetalView Touch · USB-C 4-ch &amp; BLE MIDI · Files/iCloud</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div style="background:var(--bg-2);border:1px solid var(--line-strong);border-radius:9px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);">TRANSPORT A · DAW-RECORDABLE</div>
+                <div style="font-size:12px;color:var(--text-0);font-weight:600;">Canonical Scratch-MIDI + Host MidiBuffer + APVTS</div>
+              </div>
+              <span class="pill amber">SAMPLE-ACCURATE</span>
+            </div>
+            <div style="background:var(--bg-2);border:1px solid var(--line-strong);border-radius:9px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);">TRANSPORT B · DIRECT / EXCLUSIVE</div>
+                <div style="font-size:12px;color:var(--text-0);font-weight:600;">hidapi (Mixxx) + Direct RawMIDI · 1 kHz SPSC Queue</div>
+              </div>
+              <span class="pill cyan">ZERO DAW ROUTING</span>
+            </div>
+          </div>
+
+          <div style="background:linear-gradient(90deg, rgba(255,107,0,0.08), rgba(16,232,138,0.08), rgba(0,229,255,0.08));border:1px solid var(--line-strong);border-radius:10px;padding:10px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--text-0);">libminiscratch_core · REAL-TIME SAFE DSP (ZERO ALLOC · ZERO LOCKS · ZERO GUI DEPS)</span>
+              <span class="pill emerald">100% HEADLESS-SAFE</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;font-family:var(--font-mono);font-size:10px;text-align:center;">
+              <div style="background:rgba(0,0,0,0.4);padding:6px;border-radius:6px;border:1px solid var(--line);">VinylPhysics<br><span style="color:var(--text-2);">Alpha-Beta</span></div>
+              <div style="background:rgba(0,0,0,0.4);padding:6px;border-radius:6px;border:1px solid var(--line);">Resampler<br><span style="color:var(--text-2);">Cubic Hermite</span></div>
+              <div style="background:rgba(0,0,0,0.4);padding:6px;border-radius:6px;border:1px solid var(--line);">BattleXfader<br><span style="color:var(--text-2);">Sub-Sample</span></div>
+              <div style="background:rgba(0,0,0,0.4);padding:6px;border-radius:6px;border:1px solid var(--line);">4-Stem Mixer<br><span style="color:var(--text-2);">.stem.mp4+MS</span></div>
+              <div style="background:rgba(0,0,0,0.4);padding:6px;border-radius:6px;border:1px solid var(--line);">PitchSynth<br><span style="color:var(--text-2);">+ Battle FX</span></div>
+              <div style="background:rgba(0,0,0,0.4);padding:6px;border-radius:6px;border:1px solid var(--line);">SampleCache<br><span style="color:var(--text-2);">+ WAV Rec</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Feature Highlights -->
+        <div class="grid-3" style="flex:1;">
+          <div class="card">
+            <div class="card-title"><span>Real-Time Guarantees</span><span class="pill emerald">RT-SAFE</span></div>
+            <ul class="clean emerald">
+              <li>Zero <code>new/malloc</code>, zero <code>std::mutex</code>, zero disk reads in <code>processBlock()</code>.</li>
+              <li>Short scratch samples pre-decode fully into RAM; atomic pointer swap crossfades cleanly.</li>
+              <li>CI Catch2 malloc-hook test audits every audio callback.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>Dual-Mode Headless CLI</span><span class="pill cyan">--headless</span></div>
+            <ul class="clean cyan">
+              <li>Pi builds compile without <code>juce_gui_basics</code> or X11.</li>
+              <li>Desktop Standalones also accept <code>--headless</code> for CI null-tests and minimal-CPU live rigs.</li>
+              <li>Full JSON config parity across all 5 platforms.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>Multi-Out VST3 / AU</span><span class="pill amber">DAW PRO</span></div>
+            <ul class="clean">
+              <li>Main stereo mix + optional isolated <strong>Scratch Deck</strong> &amp; <strong>Beat Deck</strong> side-buses for DAW mixing.</li>
+              <li><code>AudioPlayHead</code> BPM/bar sync for Looper, Echo, and Transformer Gates.</li>
+              <li>Safe Metal/Visage timer teardown on plugin close.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 5: MIDI VS HID & ABLETON RECORDING ===================== -->
+    <section class="slide" data-title="MIDI Mode vs. HID Mode (Ableton Live Mastery)" data-sub="Solving Ableton MIDI channel flattening, relative jog drift, and ultra-low-latency direct HID">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 04 · PROTOCOL ENGINEERING</div>
+          <h2>MIDI Mode (Perfect DAW Playback) vs. HID / Direct Mode</h2>
+          <div class="slide-sub">Switch interactively between both operational modes to inspect signal routing and Ableton Live solutions.</div>
+        </div>
+        <div class="seg-tabs">
+          <button class="seg-tab active" data-proto="midi">MIDI MODE (DAW RECORD)</button>
+          <button class="seg-tab cyan-tab" data-proto="hid">HID / DIRECT MODE (LIVE)</button>
+        </div>
+      </div>
+      <div class="slide-body">
+        <!-- MIDI MODE VIEW -->
+        <div id="proto-midi" style="display:grid;grid-template-columns:1.1fr 0.9fr;gap:14px;flex:1;">
+          <div class="card card-amber" style="justify-content:space-between;">
+            <div>
+              <div class="card-title"><span>Conquering Ableton Live's 3 Scratch-Recording Traps</span><span class="pill amber">NULL-TEST DETERMINISTIC</span></div>
+              <ul class="clean" style="margin-top:8px;gap:9px;">
+                <li><strong>Trap 1 — Ableton Flattens Multi-Channel MIDI to Ch 1:</strong><br>
+                  <em>Fix:</em> Companion <strong>MiniScratch MIDI Bridge / AU-MIDI-FX</strong> packs Deck 1 + Deck 2 + Mixer into a collision-free <strong>Channel-1 Canonical Scratch-MIDI</strong> clip (<em>or</em> enable Ableton native <strong>MPE Mode</strong> via <code>supportsMPE()</code> — zero bridge!).</li>
+                <li><strong>Trap 2 — Relative Jog Ticks Drift on Loop / Mid-Clip Seek:</strong><br>
+                  <em>Fix:</em> Every Cue &amp; Touch-Down stamps an <strong>Absolute Groove Anchor</strong>, while jog rotation encodes <strong>14-bit Pitch Bend (`0–16383`)</strong> anchored phase. Jumping to Bar 5 snaps the needle to exact sub-sample groove!</li>
+                <li><strong>Trap 3 — VST3 Drops Undefined CCs &amp; Smears Cuts at 512+ Buffer:</strong><br>
+                  <em>Fix:</em> Strictly uses universal standard MIDI (Pitch Bend, CC 1/2/4/7/11/64/66/74, Notes) processed at exact <strong><code>metadata.samplePosition</code></strong> inside <code>processBlock()</code>.</li>
+              </ul>
+            </div>
+            <div style="background:rgba(0,0,0,0.35);border:1px solid var(--line-strong);border-radius:9px;padding:9px 12px;font-size:11.5px;color:var(--text-1);">
+              <strong style="color:var(--emerald);">Producer Superpower:</strong> Record live on the Mixtrack Go → open Ableton's Piano Roll to nudge a Hot Cue note, tighten a <code>C1</code> Transformer scratch gate, or draw Pitch Synth harmonies → Freeze/Flatten identically!
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Canonical Scratch-MIDI Schema (Channel 1 Safe)</span><span class="pill emerald">14-BIT PRECISION</span></div>
+            <table class="spec-table">
+              <thead><tr><th>Control</th><th>Message (Ch 1)</th><th>Precision / Role</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Deck 1 Platter</strong></td><td><code>Pitch Bend</code></td><td><strong>14-bit (16,384 steps/rev)</strong> anchored phase</td></tr>
+                <tr><td><strong>Deck 1 Touch</strong></td><td><code>CC 64</code> (Sustain)</td><td>≥64 Held · &lt;64 Released (DAW-chased!)</td></tr>
+                <tr><td><strong>Crossfader</strong></td><td><code>CC 1 + CC 33</code></td><td><strong>14-bit</strong> razor cut-in (7-bit fallback)</td></tr>
+                <tr><td><strong>Deck 2 Platter</strong></td><td><code>CC 2 + CC 34</code></td><td><strong>14-bit</strong> + <code>CC 66</code> Touch Gate</td></tr>
+                <tr><td><strong>Pitch / Filter</strong></td><td><code>CC 4 / CC 74</code></td><td>±100% Ultra-Pitch &amp; Bipolar Filter</td></tr>
+                <tr><td><strong>Hot Cues 1–4</strong></td><td><code>Notes C2–D#2</code></td><td>Instant jump + Groove Anchor stamp</td></tr>
+                <tr><td><strong>Transformer FX</strong></td><td><code>Notes C1–G1</code></td><td>Note duration = exact gate duration</td></tr>
+                <tr><td><strong>Pitch Synth</strong></td><td><code>Notes C3–B4</code></td><td>Chromatic Tone-Play (Pads or Keyboard)</td></tr>
+                <tr><td><strong>Stems / LEDs</strong></td><td><code>C5–G5</code> / <code>SysEx</code></td><td>Acapella/Inst + Direct LED Out Mirror</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- HID / DIRECT MODE VIEW -->
+        <div id="proto-hid" style="display:none;grid-template-columns:1.1fr 0.9fr;gap:14px;flex:1;">
+          <div class="card card-cyan" style="justify-content:space-between;">
+            <div>
+              <div class="card-title"><span>HID / Direct-Hardware Exclusive Mode</span><span class="pill cyan">STANDALONE · PI · LIVE VST</span></div>
+              <ul class="clean cyan" style="margin-top:8px;gap:9px;">
+                <li><strong>Drop-In Non-Recordable VST3/AU Jamming:</strong> Drop MiniScratch onto any DAW track and scratch <em>immediately</em> with zero MIDI routing, zero channel flattening, and zero track arming.</li>
+                <li><strong>Dedicated 1 kHz <code>HardwareIoThread</code>:</strong> Adapted from Mixxx's <code>HidIoThread</code>—runs off the audio &amp; UI threads so USB reads never block audio callbacks.</li>
+                <li><strong>Dual Low-Level Driver Strategy:</strong>
+                  <br>• <code>HidApiBackend</code> (<code>hidapi</code>: IOKit / Win32 / Linux <code>hidraw</code>) for vendor HID reports, Shinobi Fader M, and custom DIY InnoFader USB-HID boxes.
+                  <br>• <code>DirectRawMidiBackend</code> (ALSA RawMIDI / CoreMIDI / WinRT) for class-compliant Mixtrack Go ports bypassing the DAW router completely.</li>
+                <li><strong>Monotonic Timestamping → Sub-Sample Offset:</strong> Every packet enters a 16-byte POD lock-free SPSC ring buffer and lands on its exact sample index in <code>processBlock()</code>.</li>
+              </ul>
+            </div>
+            <div style="background:rgba(0,0,0,0.35);border:1px solid var(--line-strong);border-radius:9px;padding:9px 12px;font-size:11.5px;color:var(--text-1);">
+              <strong style="color:var(--cyan);">Startup Hardware Sync:</strong> Sends Numark/Serato SysEx <code>F0 00 20 7F 03 01 F7</code> on connect to read every physical knob/fader immediately—zero jump on first touch!
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Mode Selection Guide</span><span class="pill magenta">HOT-SWITCHABLE IN UI</span></div>
+            <table class="spec-table">
+              <thead><tr><th>Use Case</th><th>Best Mode</th><th>Why</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Ableton / Logic Studio Production</strong></td><td><span class="pill amber">MIDI Mode</span></td><td>Records editable clips; perfect offline Freeze/Flatten</td></tr>
+                <tr><td><strong>Live DAW Jam / Improv Set</strong></td><td><span class="pill cyan">HID / Direct</span></td><td>Zero track MIDI routing; full LEDs; 1 kHz poll</td></tr>
+                <tr><td><strong>Desktop Standalone Practice</strong></td><td><span class="pill cyan">HID / Direct</span></td><td>Lowest latency + direct 4-ch Mixtrack Go audio</td></tr>
+                <tr><td><strong>Raspberry Pi Headless Rig</strong></td><td><span class="pill emerald">HID / RawMIDI</span></td><td>Direct ALSA RawMIDI + <code>hidraw</code>, zero overhead</td></tr>
+                <tr><td><strong>iPhone + Power Bank (Wireless)</strong></td><td><span class="pill magenta">BLE-MIDI</span></td><td>Wireless CoreMIDI pairing via <code>CABTMIDICentral</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 6: UI MOCKUP #1 — DESKTOP VST3/AU BATTLE VIEW ===================== -->
+    <section class="slide" data-title="UI Mockup: Desktop / VST3 / AU Battle View" data-sub="Interactive mockup — drag the crossfader, tune Cut-In Lag, flip Hamster/Dual-Cut, and toggle Stems">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 05 · UI MOCKUP #1 (INTERACTIVE)</div>
+          <h2>Desktop Standalone &amp; VST3 / AU — Battle View</h2>
+          <div class="slide-sub">Try the live crossfader, Cut-In slider, Hamster/Dual-Cut switches, Stem buttons, and Pad Mode tabs below!</div>
+        </div>
+        <span class="slide-tag">VISAGE 60FPS METAL UI</span>
+      </div>
+      <div class="slide-body">
+        <div class="plugin-win">
+          <!-- Plugin Top Toolbar -->
+          <div class="plugin-bar">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="mac-dots"><span></span><span></span><span></span></div>
+              <strong style="color:var(--text-0);letter-spacing:0.06em;">MINISCRATCH</strong>
+              <span class="pill amber" style="font-size:9.5px;padding:2px 7px;">VST3 · AU</span>
+              <span class="pill emerald" id="ui-mode-pill" style="font-size:9.5px;padding:2px 7px;cursor:pointer;" title="Click to toggle MIDI / HID mode">● MIDI MODE · ABLETON SYNC</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;color:var(--text-1);">
+              <span>48 kHz · 64 smp (1.3 ms)</span>
+              <span style="color:var(--cyan);font-weight:700;">92.0 BPM</span>
+              <span class="toggle-chip on-magenta" id="rec-btn">● REC WAV</span>
+              <span class="toggle-chip" id="flip-btn">FLIP</span>
+            </div>
+          </div>
+
+          <!-- Main Battle Grid -->
+          <div class="battle-grid">
+            <!-- DECK 1: SCRATCH -->
+            <div class="deck-panel" style="border-color:rgba(255,107,0,0.35);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                  <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);font-weight:700;">DECK 1 · SCRATCH DECK</div>
+                  <div style="font-size:12.5px;font-weight:700;">SKIPLESS_AHH_FRESH_100.wav</div>
+                </div>
+                <span class="pill amber">±100% · +0.0%</span>
+              </div>
+
+              <!-- Platter + Live Waveform -->
+              <div style="display:grid;grid-template-columns:124px 1fr;gap:10px;align-items:center;">
+                <svg viewBox="0 0 120 120" width="120" height="120">
+                  <circle cx="60" cy="60" r="56" fill="#0d1118" stroke="#ff6b00" stroke-width="2"/>
+                  <g class="vinyl-spin-fast">
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,255,255,0.08)"/>
+                    <circle cx="60" cy="60" r="34" fill="none" stroke="rgba(255,255,255,0.08)"/>
+                    <rect x="57" y="10" width="6" height="32" rx="3" fill="#ff6b00" style="filter:drop-shadow(0 0 6px #ff6b00);"/>
+                    <circle cx="60" cy="60" r="18" fill="#171e2b" stroke="#ff6b00" stroke-width="1.5"/>
+                    <circle cx="60" cy="60" r="3.5" fill="#fff"/>
+                  </g>
+                  <text x="60" y="109" text-anchor="middle" fill="#ffb37a" font-family="monospace" font-size="8">TOUCH ACTIVE</text>
+                </svg>
+
+                <!-- Scrolling RGB Scratch Waveform -->
+                <div style="background:#080a0f;border:1px solid var(--line);border-radius:8px;padding:7px;display:flex;flex-direction:column;gap:6px;">
+                  <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:9px;color:var(--text-2);">
+                    <span style="color:var(--amber);">C1 AHH</span><span style="color:var(--cyan);">C2 FRESH</span><span style="color:var(--emerald);">C3 BEEP</span><span style="color:var(--magenta);">C4 YEAH</span>
+                  </div>
+                  <svg viewBox="0 0 220 56" width="100%" height="56">
+                    <line x1="0" y1="28" x2="220" y2="28" stroke="rgba(255,255,255,0.1)"/>
+                    <!-- Waveform bars -->
+                    <g fill="#ff6b00" opacity="0.88">
+                      <rect x="6" y="18" width="4" height="20" rx="1"/><rect x="13" y="8" width="4" height="40" rx="1"/>
+                      <rect x="20" y="5" width="4" height="46" rx="1"/><rect x="27" y="12" width="4" height="32" rx="1"/>
+                      <rect x="34" y="21" width="4" height="14" rx="1"/><rect x="48" y="16" width="4" height="24" rx="1"/>
+                      <rect x="55" y="7" width="4" height="42" rx="1"/><rect x="62" y="10" width="4" height="36" rx="1"/>
+                      <rect x="69" y="15" width="4" height="26" rx="1"/><rect x="76" y="22" width="4" height="12" rx="1"/>
+                    </g>
+                    <g fill="#00e5ff" opacity="0.85">
+                      <rect x="92" y="11" width="4" height="34" rx="1"/><rect x="99" y="6" width="4" height="44" rx="1"/>
+                      <rect x="106" y="14" width="4" height="28" rx="1"/><rect x="113" y="20" width="4" height="16" rx="1"/>
+                    </g>
+                    <g fill="#10e88a" opacity="0.85">
+                      <rect x="132" y="15" width="4" height="26" rx="1"/><rect x="139" y="9" width="4" height="38" rx="1"/>
+                      <rect x="146" y="12" width="4" height="32" rx="1"/><rect x="153" y="19" width="4" height="18" rx="1"/>
+                    </g>
+                    <g fill="#ff2a85" opacity="0.88">
+                      <rect x="172" y="10" width="4" height="36" rx="1"/><rect x="179" y="4" width="4" height="48" rx="1"/>
+                      <rect x="186" y="11" width="4" height="34" rx="1"/><rect x="193" y="18" width="4" height="20" rx="1"/>
+                      <rect x="200" y="23" width="4" height="10" rx="1"/>
+                    </g>
+                    <!-- Playhead -->
+                    <line x1="60" y1="0" x2="60" y2="56" stroke="#ffffff" stroke-width="2"/>
+                  </svg>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-family:var(--font-mono);font-size:9px;color:var(--text-2);">OUT LEVEL</span>
+                    <div class="meter-bar" style="width:130px;"><div id="meter-a" class="meter-fill" style="width:92%;background:linear-gradient(90deg,#10e88a,#ff6b00);"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Stems + Filter Row -->
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <div style="display:flex;gap:4px;">
+                  <span class="toggle-chip on-emerald stem-toggle">VOC</span>
+                  <span class="toggle-chip on-emerald stem-toggle">DRM</span>
+                  <span class="toggle-chip on-emerald stem-toggle">BAS</span>
+                  <span class="toggle-chip on-emerald stem-toggle">MEL</span>
+                </div>
+                <span class="toggle-chip on-amber stem-toggle">ACAPELLA</span>
+                <span class="toggle-chip stem-toggle">HPF 140Hz</span>
+              </div>
+
+              <!-- Performance Pad Bank Strip -->
+              <div style="background:#0a0d13;border:1px solid var(--line);border-radius:8px;padding:7px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;gap:4px;" id="pad-mode-tabs">
+                  <span class="toggle-chip on-amber" data-bank="cues" style="font-size:9px;padding:2px 6px;">CUES</span>
+                  <span class="toggle-chip" data-bank="synth" style="font-size:9px;padding:2px 6px;">SYNTH</span>
+                  <span class="toggle-chip" data-bank="fx" style="font-size:9px;padding:2px 6px;">PAD FX</span>
+                  <span class="toggle-chip" data-bank="loops" style="font-size:9px;padding:2px 6px;">LOOPS</span>
+                  <span class="toggle-chip" data-bank="stems" style="font-size:9px;padding:2px 6px;">STEMS</span>
+                </div>
+                <div class="hw-pads" id="ui-deck1-pads">
+                  <div class="hw-pad lit-a" style="height:32px;font-weight:700;">1 · AHH</div>
+                  <div class="hw-pad lit-c" style="height:32px;font-weight:700;">2 · FRESH</div>
+                  <div class="hw-pad" style="height:32px;border-color:var(--emerald);color:#74f8bc;font-weight:700;">3 · BEEP</div>
+                  <div class="hw-pad" style="height:32px;border-color:var(--magenta);color:#ff8cc0;font-weight:700;">4 · YEAH</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CENTER MIXER: INTERACTIVE CROSSFADER & CUT-IN OSCILLOSCOPE -->
+            <div class="mixer-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-0);font-weight:700;">BATTLE CROSSFADER</span>
+                <span class="pill magenta" id="cutin-badge">CUT-IN: 1.5%</span>
+              </div>
+
+              <!-- Live SVG Gain Curve Oscilloscope -->
+              <div style="background:#07090d;border:1px solid var(--line-strong);border-radius:8px;padding:8px;">
+                <svg id="xfader-svg" viewBox="0 0 250 112" width="100%" height="112">
+                  <!-- Grid -->
+                  <line x1="10" y1="16" x2="240" y2="16" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3"/>
+                  <line x1="10" y1="56" x2="240" y2="56" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3"/>
+                  <line x1="10" y1="96" x2="240" y2="96" stroke="rgba(255,255,255,0.12)"/>
+                  <line x1="125" y1="10" x2="125" y2="100" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 3"/>
+                  <!-- Dynamic Curves -->
+                  <path id="curve-a" d="" fill="none" stroke="#ff6b00" stroke-width="2.6"/>
+                  <path id="curve-b" d="" fill="none" stroke="#00e5ff" stroke-width="2.6"/>
+                  <!-- Live Fader Position Cursor -->
+                  <line id="xf-cursor" x1="125" y1="8" x2="125" y2="102" stroke="#ffffff" stroke-width="1.6" stroke-dasharray="3 2"/>
+                  <circle id="dot-a" cx="125" cy="16" r="4.5" fill="#ff6b00" stroke="#fff" stroke-width="1.2"/>
+                  <circle id="dot-b" cx="125" cy="16" r="4.5" fill="#00e5ff" stroke="#fff" stroke-width="1.2"/>
+                  <text x="14" y="109" fill="#6f7c92" font-family="monospace" font-size="8">L (0.0)</text>
+                  <text x="111" y="109" fill="#6f7c92" font-family="monospace" font-size="8">CTR</text>
+                  <text x="206" y="109" fill="#6f7c92" font-family="monospace" font-size="8">R (1.0)</text>
+                </svg>
+                <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:9.5px;margin-top:4px;">
+                  <span style="color:var(--amber);" id="gain-a-txt">D1: 100%</span>
+                  <span style="color:var(--text-2);" id="xf-pos-txt">POS: 0.50</span>
+                  <span style="color:var(--cyan);" id="gain-b-txt">D2: 100%</span>
+                </div>
+              </div>
+
+              <!-- Interactive Fader & Cut-In Controls -->
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:9px;color:var(--text-2);margin-bottom:3px;">
+                    <span>CUT-IN LAG (INNOFADER EMUL)</span><span id="cut-mm-txt">~0.4 mm</span>
+                  </div>
+                  <input type="range" id="cutin-slider" min="1" max="20" value="3" style="width:100%;accent-color:var(--magenta);cursor:pointer;"/>
+                </div>
+
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+                  <button class="toggle-chip" id="btn-hamster">HAMSTER</button>
+                  <button class="toggle-chip" id="btn-dualcut">DUAL-CUT</button>
+                  <button class="toggle-chip" id="btn-cutbeat">CUT-BEAT</button>
+                  <button class="toggle-chip on-emerald" id="btn-fstart">FADER START</button>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;background:#141a26;border:1px solid rgba(255,42,133,0.35);border-radius:7px;padding:6px 8px;">
+                  <span style="font-family:var(--font-mono);font-size:10px;color:#ff8cc0;font-weight:700;">FADE FX: ECHO-OUT</span>
+                  <span class="toggle-chip on-magenta stem-toggle" style="font-size:9px;padding:2px 6px;">ARMED</span>
+                </div>
+
+                <!-- Draggable Live Crossfader -->
+                <div style="background:#090c11;border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px;">
+                  <div style="font-family:var(--font-mono);font-size:8.5px;color:var(--text-2);text-align:center;margin-bottom:5px;">DRAG CROSSFADER TO TEST CUT CURVE</div>
+                  <input type="range" id="xfader-range" class="xfader-slider" min="0" max="100" value="50"/>
+                </div>
+              </div>
+            </div>
+
+            <!-- DECK 2: BEAT / LOOPER -->
+            <div class="deck-panel" style="border-color:rgba(0,229,255,0.35);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                  <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);font-weight:700;">DECK 2 · BEAT / LOOPER</div>
+                  <div style="font-size:12.5px;font-weight:700;">PORTABLIST_LOOPER_92BPM.stem.mp4</div>
+                </div>
+                <span class="pill cyan">HOST SYNC · 4 BAR</span>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 124px;gap:10px;align-items:center;">
+                <div style="background:#080a0f;border:1px solid var(--line);border-radius:8px;padding:7px;display:flex;flex-direction:column;gap:6px;">
+                  <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:9px;color:var(--text-2);">
+                    <span style="color:var(--cyan);">LOOP 4 BAR</span><span>KEYLOCK ON</span>
+                  </div>
+                  <svg viewBox="0 0 220 56" width="100%" height="56">
+                    <rect x="20" y="3" width="160" height="50" fill="rgba(0,229,255,0.08)" stroke="rgba(0,229,255,0.4)" stroke-dasharray="3 2"/>
+                    <g fill="#00e5ff" opacity="0.85">
+                      <rect x="24" y="6" width="5" height="44" rx="1"/><rect x="36" y="19" width="4" height="18" rx="1"/>
+                      <rect x="48" y="13" width="4" height="30" rx="1"/><rect x="64" y="5" width="5" height="46" rx="1"/>
+                      <rect x="78" y="20" width="4" height="16" rx="1"/><rect x="92" y="12" width="4" height="32" rx="1"/>
+                      <rect x="104" y="6" width="5" height="44" rx="1"/><rect x="118" y="18" width="4" height="20" rx="1"/>
+                      <rect x="132" y="10" width="4" height="36" rx="1"/><rect x="144" y="5" width="5" height="46" rx="1"/>
+                      <rect x="158" y="18" width="4" height="20" rx="1"/><rect x="170" y="14" width="4" height="28" rx="1"/>
+                    </g>
+                    <line x1="106" y1="0" x2="106" y2="56" stroke="#ffffff" stroke-width="2"/>
+                  </svg>
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-family:var(--font-mono);font-size:9px;color:var(--text-2);">BEAT LEVEL</span>
+                    <div class="meter-bar" style="width:130px;"><div id="meter-b" class="meter-fill" style="width:86%;background:linear-gradient(90deg,#10e88a,#00e5ff);"></div></div>
+                  </div>
+                </div>
+
+                <svg viewBox="0 0 120 120" width="120" height="120">
+                  <circle cx="60" cy="60" r="56" fill="#0d1118" stroke="#00e5ff" stroke-width="2"/>
+                  <g class="vinyl-spin-rev">
+                    <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,255,255,0.08)"/>
+                    <circle cx="60" cy="60" r="34" fill="none" stroke="rgba(255,255,255,0.08)"/>
+                    <rect x="57" y="10" width="6" height="32" rx="3" fill="#00e5ff" style="filter:drop-shadow(0 0 6px #00e5ff);"/>
+                    <circle cx="60" cy="60" r="18" fill="#171e2b" stroke="#00e5ff" stroke-width="1.5"/>
+                    <circle cx="60" cy="60" r="3.5" fill="#fff"/>
+                  </g>
+                  <text x="60" y="109" text-anchor="middle" fill="#7ef3ff" font-family="monospace" font-size="8">LOCKED 92 BPM</text>
+                </svg>
+              </div>
+
+              <!-- Stems + Filter Row -->
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <span class="toggle-chip on-cyan stem-toggle">INSTRUMENTAL</span>
+                <div style="display:flex;gap:4px;">
+                  <span class="toggle-chip stem-toggle">VOC</span>
+                  <span class="toggle-chip on-cyan stem-toggle">DRM</span>
+                  <span class="toggle-chip on-cyan stem-toggle">BAS</span>
+                  <span class="toggle-chip on-cyan stem-toggle">MEL</span>
+                </div>
+                <span class="toggle-chip stem-toggle">LPF BYP</span>
+              </div>
+
+              <!-- Loop Bank Strip -->
+              <div style="background:#0a0d13;border:1px solid var(--line);border-radius:8px;padding:7px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-family:var(--font-mono);font-size:9px;color:var(--text-2);">
+                  <span>LOOPS GO · BEAT DECK</span><span style="color:var(--cyan);">PFL METRONOME: OFF</span>
+                </div>
+                <div class="hw-pads">
+                  <div class="hw-pad" style="height:32px;">1/4</div>
+                  <div class="hw-pad" style="height:32px;">1/2</div>
+                  <div class="hw-pad" style="height:32px;">1 BAR</div>
+                  <div class="hw-pad lit-c" style="height:32px;font-weight:700;">4 BAR ●</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 7: UI MOCKUP #2 — PITCH SYNTH, TRAINING & BATTLE FX ===================== -->
+    <section class="slide" data-title="UI Mockup: Pitch Synth, Training Mode & Battle FX" data-sub="Shinobi-inspired tone play, visual scratch pattern trainer, and Pad FX GO rack">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 06 · UI MOCKUP #2 (INTERACTIVE)</div>
+          <h2>Pitch Synth, Scratch Pattern Trainer &amp; Pad FX Rack</h2>
+          <div class="slide-sub">Click Pitch Synth pads or switch scratch training patterns (`Chirp`, `2-Click Flare`, `Crab`, `Orbit`) below.</div>
+        </div>
+        <span class="slide-tag">SHINOBI + PAD FX GO</span>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2" style="flex:1;">
+          <!-- Left: Pitch Synth + Pad FX -->
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card card-amber" style="flex:1;">
+              <div class="card-title">
+                <span>Pitch Synth / Tone Play Engine</span>
+                <span class="pill amber" id="synth-readout">C MINOR PENT · +0 st (1.000×)</span>
+              </div>
+              <div style="font-size:11.5px;color:var(--text-1);">Maps Mixtrack Go Pads 1–4 (or MIDI Notes <code>C3–B4</code>) to instant zero-latency pitch ratios while scratching.</div>
+              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px;" id="synth-pads">
+                <button class="toggle-chip on-amber" data-st="0" data-note="C3" style="padding:16px 8px;text-align:center;">
+                  <div style="font-size:15px;font-weight:800;">PAD 1</div><div style="font-size:10px;">ROOT · C3</div>
+                </button>
+                <button class="toggle-chip" data-st="3" data-note="Eb3" style="padding:16px 8px;text-align:center;">
+                  <div style="font-size:15px;font-weight:800;">PAD 2</div><div style="font-size:10px;">+3 st · Eb3</div>
+                </button>
+                <button class="toggle-chip" data-st="5" data-note="F3" style="padding:16px 8px;text-align:center;">
+                  <div style="font-size:15px;font-weight:800;">PAD 3</div><div style="font-size:10px;">+5 st · F3</div>
+                </button>
+                <button class="toggle-chip" data-st="7" data-note="G3" style="padding:16px 8px;text-align:center;">
+                  <div style="font-size:15px;font-weight:800;">PAD 4</div><div style="font-size:10px;">+7 st · G3</div>
+                </button>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text-2);margin-top:4px;">
+                <span>GLIDE: 0 ms (SNAP)</span><span>OCTAVE: SHIFT+PAD</span><span>MIDI REC: NOTES C3–B4</span>
+              </div>
+            </div>
+
+            <div class="card card-magenta" style="flex:1;">
+              <div class="card-title"><span>Pad FX GO + Fade FX Battle Rack</span><span class="pill magenta">MOMENTARY / LATCH</span></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1;">
+                <div style="background:#0d1119;border:1px solid rgba(255,42,133,0.45);border-radius:8px;padding:9px;">
+                  <div style="font-family:var(--font-mono);font-size:10px;color:#ff8cc0;font-weight:700;">P1 · TRANSFORMER GATE</div>
+                  <div style="font-size:11px;color:var(--text-1);margin-top:3px;">Manual momentary kill or BPM-synced <code>1/16</code> chopper. Records as <code>C1</code> gate notes!</div>
+                </div>
+                <div style="background:#0d1119;border:1px solid rgba(0,229,255,0.35);border-radius:8px;padding:9px;">
+                  <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);font-weight:700;">P2 · DUB ECHO (1/2 BEAT)</div>
+                  <div style="font-size:11px;color:var(--text-1);margin-top:3px;">Tape-filtered tail; Shift+P2 fires <strong>Echo-Out</strong> spin release.</div>
+                </div>
+                <div style="background:#0d1119;border:1px solid rgba(255,107,0,0.35);border-radius:8px;padding:9px;">
+                  <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);font-weight:700;">P3 · VINYL BRAKE</div>
+                  <div style="font-size:11px;color:var(--text-1);margin-top:3px;">Tunable <code>50ms–3.0s</code> motor power-down ramp (SC500 style).</div>
+                </div>
+                <div style="background:#0d1119;border:1px solid rgba(16,232,138,0.35);border-radius:8px;padding:9px;">
+                  <div style="font-family:var(--font-mono);font-size:10px;color:var(--emerald);font-weight:700;">P4 · SLIP-REVERSE</div>
+                  <div style="font-size:11px;color:var(--text-1);margin-top:3px;">Reverses platter playback without losing underlying bar grid.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Scratch Training Visualizer -->
+          <div class="card card-cyan" style="justify-content:space-between;">
+            <div class="card-title">
+              <span>Scratch Training Mode &amp; Telemetry Visualizer</span>
+              <span class="pill emerald">PFL CLICK · 92 BPM</span>
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;" id="pattern-btns">
+              <button class="toggle-chip on-cyan" data-pat="chirp">CHIRP</button>
+              <button class="toggle-chip" data-pat="flare2">2-CLICK FLARE</button>
+              <button class="toggle-chip" data-pat="crab">CRAB (4-TAP)</button>
+              <button class="toggle-chip" data-pat="orbit">ORBIT</button>
+            </div>
+
+            <!-- Synchronized Platter + Fader Guide SVG -->
+            <div style="background:#070a0f;border:1px solid var(--line-strong);border-radius:10px;padding:12px;">
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;margin-bottom:6px;">
+                <span style="color:var(--amber);">▲ PLATTER MOTION (FWD / BACK)</span>
+                <span id="pat-label" style="color:var(--text-0);font-weight:700;">CHIRP · 1/8 NOTES</span>
+              </div>
+              <svg id="trainer-svg" viewBox="0 0 460 170" width="100%" height="170">
+                <!-- Beat Grid -->
+                <g stroke="rgba(255,255,255,0.08)" stroke-dasharray="3 3">
+                  <line x1="115" y1="8" x2="115" y2="162"/>
+                  <line x1="230" y1="8" x2="230" y2="162"/>
+                  <line x1="345" y1="8" x2="345" y2="162"/>
+                </g>
+                <line x1="10" y1="52" x2="450" y2="52" stroke="rgba(255,255,255,0.16)"/>
+                <text x="14" y="18" fill="#6f7c92" font-family="monospace" font-size="9">FWD</text>
+                <text x="14" y="92" fill="#6f7c92" font-family="monospace" font-size="9">REV</text>
+                <!-- Platter curve path -->
+                <path id="trainer-platter" d="" fill="none" stroke="#ff6b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <!-- Fader lane separator -->
+                <line x1="10" y1="106" x2="450" y2="106" stroke="rgba(255,255,255,0.15)"/>
+                <text x="14" y="121" fill="#00e5ff" font-family="monospace" font-size="9">FADER GATE (OPEN / CLOSED)</text>
+                <!-- Dynamic Fader Gate Blocks -->
+                <g id="trainer-gates"></g>
+              </svg>
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text-2);margin-top:6px;">
+                <span>BEAT 1</span><span>BEAT 2</span><span>BEAT 3</span><span>BEAT 4</span>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+              <div style="background:#0d121a;border:1px solid var(--line);border-radius:8px;padding:8px;">
+                <div style="font-family:var(--font-mono);font-size:18px;font-weight:700;color:var(--emerald);">94%</div>
+                <div style="font-size:10px;color:var(--text-2);">TIMING ACCURACY</div>
+              </div>
+              <div style="background:#0d121a;border:1px solid var(--line);border-radius:8px;padding:8px;">
+                <div style="font-family:var(--font-mono);font-size:18px;font-weight:700;color:var(--cyan);">1.4 ms</div>
+                <div style="font-size:10px;color:var(--text-2);">AVG FADER CUT</div>
+              </div>
+              <div style="background:#0d121a;border:1px solid var(--line);border-radius:8px;padding:8px;">
+                <div style="font-family:var(--font-mono);font-size:18px;font-weight:700;color:var(--amber);">PFL ONLY</div>
+                <div style="font-size:10px;color:var(--text-2);">PRIVATE CLICK</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 8: UI MOCKUP #3 — iOS & iPadOS ===================== -->
+    <section class="slide" data-title="UI Mockup: iOS & iPadOS Adaptive Views" data-sub="Docked phone-stand BLE telemetry mode + iPad standalone touch platter & virtual battle fader">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 07 · UI MOCKUP #3 · MOBILE &amp; TABLET</div>
+          <h2>iOS &amp; iPadOS — Docked Mixtrack Stand &amp; Touch Scratch</h2>
+          <div class="slide-sub">Supports USB-C direct 4-ch audio, wireless Bluetooth LE MIDI (power bank), and Shinobi-style touch fallback + AUv3.</div>
+        </div>
+        <span class="slide-tag">UNIVERSAL APP + AUv3</span>
+      </div>
+      <div class="slide-body">
+        <div style="display:grid;grid-template-columns:0.95fr 1.15fr;gap:18px;flex:1;align-items:stretch;">
+          <!-- iPhone Landscape Mockup (In Bundled Phone Stand) -->
+          <div style="display:flex;flex-direction:column;justify-content:center;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:13px;font-weight:700;">iPhone — Docked Telemetry Mode</span>
+              <span class="pill cyan">BLE-MIDI · BUNDLED STAND</span>
+            </div>
+            <div class="device-frame" style="border-radius:28px;padding:12px 16px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:9.5px;">
+                <span style="color:var(--emerald);">● MIXTRACK GO (BLE)</span>
+                <span style="color:var(--text-0);font-weight:700;">MINISCRATCH iOS</span>
+                <span style="color:var(--amber);">92 BPM · ±100%</span>
+              </div>
+              <div style="display:grid;grid-template-columns:108px 1fr;gap:10px;align-items:center;background:#10151f;border-radius:12px;padding:10px;border:1px solid rgba(255,107,0,0.35);">
+                <svg viewBox="0 0 120 120" width="102" height="102">
+                  <circle cx="60" cy="60" r="54" fill="#090c11" stroke="#ff6b00" stroke-width="2.5"/>
+                  <g class="vinyl-spin-fast">
+                    <rect x="56" y="10" width="8" height="36" rx="4" fill="#ff6b00"/>
+                    <circle cx="60" cy="60" r="16" fill="#1b2231" stroke="#ff6b00"/>
+                  </g>
+                </svg>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div style="font-size:12px;font-weight:700;">AHH_FRESH_SKIPLESS.wav</div>
+                  <svg viewBox="0 0 210 38" width="100%" height="38">
+                    <rect x="0" y="0" width="210" height="38" rx="6" fill="#07090e"/>
+                    <g fill="#ff6b00"><rect x="10" y="8" width="4" height="22"/><rect x="18" y="4" width="4" height="30"/><rect x="26" y="11" width="4" height="16"/><rect x="44" y="6" width="4" height="26"/><rect x="52" y="9" width="4" height="20"/></g>
+                    <g fill="#00e5ff"><rect x="74" y="5" width="4" height="28"/><rect x="82" y="10" width="4" height="18"/><rect x="108" y="7" width="4" height="24"/><rect x="116" y="4" width="4" height="30"/></g>
+                    <g fill="#10e88a"><rect x="144" y="9" width="4" height="20"/><rect x="152" y="5" width="4" height="28"/><rect x="176" y="8" width="4" height="22"/></g>
+                    <line x1="78" y1="0" x2="78" y2="38" stroke="#fff" stroke-width="2"/>
+                  </svg>
+                  <div style="display:flex;gap:5px;">
+                    <span class="pill amber" style="font-size:9px;">C1 AHH</span>
+                    <span class="pill cyan" style="font-size:9px;">C2 FRESH</span>
+                    <span class="pill emerald" style="font-size:9px;">ACAPELLA</span>
+                  </div>
+                </div>
+              </div>
+              <!-- Giant High-Contrast Fader Telemetry Bar -->
+              <div style="background:#0e131d;border-radius:10px;padding:7px 10px;display:flex;align-items:center;gap:10px;">
+                <span style="font-family:var(--font-mono);font-size:9px;color:var(--amber);">CUT-IN 1.5%</span>
+                <div style="flex:1;height:10px;background:#1a2233;border-radius:99px;position:relative;">
+                  <div style="position:absolute;left:18%;top:-2px;width:20px;height:14px;background:var(--amber);border-radius:4px;"></div>
+                </div>
+                <span style="font-family:var(--font-mono);font-size:9px;color:var(--cyan);">BEAT: 92</span>
+              </div>
+            </div>
+            <div class="card" style="padding:10px 12px;">
+              <ul class="clean cyan" style="font-size:11.5px;">
+                <li>Sits directly in Mixtrack Go's <strong>included smartphone stand</strong>.</li>
+                <li>One-tap <strong>CoreMIDI BLE Pairing</strong> (<code>CABTMIDICentralViewController</code>) + Files.app / iCloud Drive / USB-C stick sample import.</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- iPad Touch Scratch + Virtual Fader Mockup -->
+          <div style="display:flex;flex-direction:column;justify-content:center;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:13px;font-weight:700;">iPad — Touch Scratch &amp; Virtual Battle Fader</span>
+              <span class="pill magenta">NO HARDWARE NEEDED · SHINOBI UX</span>
+            </div>
+            <div class="device-frame" style="flex:1;border-radius:20px;padding:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:10px;">
+                <span class="pill amber">TOUCH PLATTER · 120Hz METAL</span>
+                <span style="color:var(--text-1);">AUv3 HOST READY (AUM / LOGIC iPAD)</span>
+                <span class="pill emerald">HAMSTER OFF</span>
+              </div>
+              <div style="flex:1;display:grid;grid-template-columns:1.1fr 0.9fr;gap:12px;align-items:center;">
+                <!-- Giant Touch Vinyl Disc -->
+                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+                  <svg viewBox="0 0 180 180" width="176" height="176">
+                    <circle cx="90" cy="90" r="84" fill="#0d1118" stroke="#ff6b00" stroke-width="3"/>
+                    <circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,0.08)"/>
+                    <circle cx="90" cy="90" r="54" fill="none" stroke="rgba(255,255,255,0.08)"/>
+                    <rect x="85" y="14" width="10" height="50" rx="5" fill="#ff6b00" style="filter:drop-shadow(0 0 10px #ff6b00);"/>
+                    <circle cx="90" cy="90" r="26" fill="#171e2b" stroke="#ff6b00" stroke-width="2"/>
+                    <text x="90" y="93" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">TOUCH</text>
+                  </svg>
+                  <div style="display:flex;gap:6px;">
+                    <span class="toggle-chip on-amber">C1</span><span class="toggle-chip on-cyan">C2</span>
+                    <span class="toggle-chip on-emerald">C3</span><span class="toggle-chip on-magenta">C4</span>
+                  </div>
+                </div>
+
+                <!-- Right: Transformer + Pitch Synth + Wide Virtual Fader -->
+                <div style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;height:100%;">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                    <div style="background:rgba(255,42,133,0.18);border:1.5px solid var(--magenta);border-radius:10px;padding:12px 6px;text-align:center;font-family:var(--font-mono);font-size:10px;font-weight:700;color:#ff8cc0;">TRANSFORMER<br>KILL 1</div>
+                    <div style="background:rgba(255,42,133,0.12);border:1.5px solid rgba(255,42,133,0.5);border-radius:10px;padding:12px 6px;text-align:center;font-family:var(--font-mono);font-size:10px;font-weight:700;color:#ff8cc0;">TRANSFORMER<br>1/16 GATE</div>
+                  </div>
+                  <div style="background:#101622;border:1px solid var(--line-strong);border-radius:10px;padding:8px;">
+                    <div style="font-family:var(--font-mono);font-size:9px;color:var(--cyan);margin-bottom:5px;">PITCH SYNTH STRIP</div>
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font-family:var(--font-mono);font-size:9.5px;text-align:center;">
+                      <div style="background:rgba(255,107,0,0.22);border:1px solid var(--amber);padding:6px 0;border-radius:5px;">C</div>
+                      <div style="background:#182030;border:1px solid var(--line);padding:6px 0;border-radius:5px;">Eb</div>
+                      <div style="background:#182030;border:1px solid var(--line);padding:6px 0;border-radius:5px;">F</div>
+                      <div style="background:#182030;border:1px solid var(--line);padding:6px 0;border-radius:5px;">G</div>
+                    </div>
+                  </div>
+                  <!-- Wide Multi-Touch Battle Fader -->
+                  <div style="background:#0c1018;border:1.5px solid var(--amber);border-radius:12px;padding:12px 10px;">
+                    <div style="font-family:var(--font-mono);font-size:9px;color:var(--amber);text-align:center;margin-bottom:8px;">MULTI-TOUCH BATTLE FADER (CUT-IN 1%)</div>
+                    <div style="height:26px;background:#192131;border-radius:8px;position:relative;border:1px solid #3c4760;">
+                      <div style="position:absolute;left:12%;top:-5px;width:44px;height:36px;background:linear-gradient(180deg,#f1f5f9,#94a3b8);border:2px solid var(--amber);border-radius:7px;box-shadow:0 0 14px rgba(255,107,0,0.5);"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 9: RASPBERRY PI HEADLESS APPLIANCE & WEB UI ===================== -->
+    <section class="slide" data-title="Raspberry Pi Headless Appliance & Companion Web UI" data-sub="True SC500-class battery-powered scratch box — boots in <6s, zero screen needed, optional phone Web UI">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 08 · UI MOCKUP #4 · EMBEDDED LINUX APPLIANCE</div>
+          <h2>Raspberry Pi Headless Rig (<code>miniscratchd</code>) + Web UI</h2>
+          <div class="slide-sub">Zero X11, read-only OverlayFS SD card (unplug power bank safely anytime!), udev USB stick auto-mount, &amp; LED choreography.</div>
+        </div>
+        <span class="slide-tag">SC500-CLASS APPLIANCE</span>
+      </div>
+      <div class="slide-body">
+        <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:16px;flex:1;">
+          <!-- Left: Physical Wiring + LED Language -->
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card card-emerald" style="padding:12px 14px;">
+              <div class="card-title"><span>Pocket Hardware Signal Chain</span><span class="pill emerald">BOOT &lt; 6s · ALSA 2.7 ms</span></div>
+              <svg viewBox="0 0 640 120" width="100%" height="118">
+                <!-- Power Bank -->
+                <rect x="6" y="22" width="112" height="72" rx="10" fill="#141a26" stroke="#ff6b00" stroke-width="1.5"/>
+                <text x="62" y="52" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="11" font-weight="700">USB-C Power Bank</text>
+                <text x="62" y="69" text-anchor="middle" fill="#ffb37a" font-family="monospace" font-size="9">5V / 3A Portable</text>
+                <line x1="118" y1="58" x2="160" y2="58" stroke="#ff6b00" stroke-width="2.5"/>
+                <!-- Raspberry Pi -->
+                <rect x="160" y="14" width="166" height="88" rx="10" fill="#101c1a" stroke="#10e88a" stroke-width="2"/>
+                <text x="243" y="42" text-anchor="middle" fill="#10e88a" font-family="monospace" font-size="10" font-weight="700">RASPBERRY PI ZERO 2W / 4</text>
+                <text x="243" y="60" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="11.5" font-weight="700">miniscratchd (SCHED_FIFO)</text>
+                <text x="243" y="77" text-anchor="middle" fill="#a7b3c7" font-family="monospace" font-size="9">Read-Only Root · Zero X11</text>
+                <text x="243" y="92" text-anchor="middle" fill="#67f0ff" font-family="monospace" font-size="8.5">+ USB Stick (/samples /beats)</text>
+                <line x1="326" y1="58" x2="378" y2="58" stroke="#00e5ff" stroke-width="2.5"/>
+                <text x="352" y="48" text-anchor="middle" fill="#00e5ff" font-family="monospace" font-size="8.5">USB-C</text>
+                <!-- Mixtrack Go -->
+                <rect x="378" y="18" width="144" height="80" rx="10" fill="#151b26" stroke="#00e5ff" stroke-width="1.8"/>
+                <text x="450" y="46" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="11.5" font-weight="700">Numark Mixtrack Go</text>
+                <text x="450" y="63" text-anchor="middle" fill="#67f0ff" font-family="monospace" font-size="9">24-bit/48kHz 4-Ch DAC</text>
+                <text x="450" y="79" text-anchor="middle" fill="#a7b3c7" font-family="monospace" font-size="8.5">ALSA hw: + RawMIDI/HID</text>
+                <!-- Outputs -->
+                <line x1="522" y1="42" x2="556" y2="42" stroke="#10e88a" stroke-width="2"/>
+                <line x1="522" y1="74" x2="556" y2="74" stroke="#ff2a85" stroke-width="2"/>
+                <rect x="556" y="24" width="78" height="32" rx="6" fill="#17202e" stroke="#10e88a"/>
+                <text x="595" y="44" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">3.5mm PA</text>
+                <rect x="556" y="60" width="78" height="32" rx="6" fill="#17202e" stroke="#ff2a85"/>
+                <text x="595" y="80" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">PFL CUE</text>
+              </svg>
+            </div>
+
+            <div class="card" style="flex:1;">
+              <div class="card-title"><span>Screen-Free Feedback: LED Choreography + PFL Audio Cues</span><span class="pill amber">ZERO DISPLAY</span></div>
+              <table class="spec-table">
+                <thead><tr><th>Event / State</th><th>Mixtrack Go Hardware LEDs</th><th>PFL Headphone Audio Cue</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Boot Ready / USB Mounted</strong></td><td>Pads 1→4 sweep emerald twice</td><td>Warm 2-note rising chime (PFL only)</td></tr>
+                  <tr><td><strong>Pitch Range (`Shift+Sync`)</strong></td><td>Sync LED blinks <code>1/2/3/4×</code></td><td>1–4 pings (`±8 / ±16 / ±50 / ±100%`)</td></tr>
+                  <tr><td><strong>WAV Recording (`Shift+Cue2`)</strong></td><td>Deck 2 Cue pulses steadily</td><td>Single high beep start · double stop</td></tr>
+                  <tr><td><strong>Fader Cut Calibration</strong></td><td>Fade FX + Pads flash L→R sweep</td><td>Tone confirms left, right, &amp; saved</td></tr>
+                  <tr><td><strong>Random Sample (`Shift+Load2`)</strong></td><td>Load 2 flashes bright</td><td>Instant audio preview on Deck 1</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right: Companion Phone Web UI Mockup -->
+          <div class="device-frame" style="border-radius:26px;padding:12px;justify-content:space-between;">
+            <div style="background:#141925;border-radius:10px;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:10px;">
+              <span style="color:var(--emerald);">🔒 miniscratch.local:8080</span>
+              <span style="color:var(--text-2);">Wi-Fi AP</span>
+            </div>
+
+            <div style="background:#0f141e;border:1px solid var(--line-strong);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px;">
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;">
+                <span style="color:var(--emerald);font-weight:700;">● PI ZERO 2W ONLINE</span>
+                <span style="color:var(--cyan);">CPU 24% · 2.7 ms</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-1);">USB: <strong>SANDISK_64G</strong> (148 samples · 64 beats)</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;">
+                <div style="background:#171e2c;border-radius:7px;padding:7px;border-left:3px solid var(--amber);">
+                  <div style="font-family:var(--font-mono);font-size:8.5px;color:var(--amber);">DECK 1 SAMPLE</div>
+                  <div style="font-size:11px;font-weight:700;">SuperSeal_Vol1.wav</div>
+                </div>
+                <div style="background:#171e2c;border-radius:7px;padding:7px;border-left:3px solid var(--cyan);">
+                  <div style="font-family:var(--font-mono);font-size:8.5px;color:var(--cyan);">DECK 2 BEAT</div>
+                  <div style="font-size:11px;font-weight:700;">Tablist_88bpm.wav</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="background:#0f141e;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:7px;">
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);font-weight:700;">SCSETTINGS / FADER CONFIG</div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Cut-In Lag</span><strong style="color:var(--magenta);">1.2% (Razor)</strong></div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Hamster / Dual-Cut</span><strong style="color:var(--emerald);">Dual-Cut ON</strong></div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Cut-Beat / Pitch Range</span><strong style="color:var(--cyan);">OFF · ±100%</strong></div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Slipmat Tightness</span><strong>85% Direct</strong></div>
+            </div>
+
+            <div style="background:#0f141e;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:5px;">
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--magenta);font-weight:700;">RECENT WAV RECORDINGS</div>
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text-1);">
+                <span>session_20261204_01.wav</span><span style="color:var(--cyan);">↓ 24-bit</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text-1);">
+                <span>park_cut_practice.wav</span><span style="color:var(--cyan);">↓ 24-bit</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 10: LEVERAGING MIXXX & XCODE iOS ===================== -->
+    <section class="slide" data-title="Direct Mixxx Reuse & Local Xcode iOS Deploy" data-sub="Full Qt-free reuse of Mixxx DSP, HID, FX & Stems under GPLv3 + turnkey Xcode build for iOS/iPadOS">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 09 · OPEN-SOURCE ENGINEERING</div>
+          <h2>Direct Mixxx Reuse (<code>mixxxdj/mixxx</code>) &amp; Local Xcode iOS Deploy</h2>
+          <div class="slide-sub">No App Store distribution needed → full GPLv3 reuse of Mixxx DSP, HID, FX, RubberBand &amp; FFmpeg across all 5 platforms!</div>
+        </div>
+        <span class="slide-tag">MIXXX GPLv3 → ALL 5 OS</span>
+      </div>
+      <div class="slide-body">
+        <div class="card" style="padding:10px 14px;">
+          <table class="spec-table">
+            <thead>
+              <tr><th>Mixxx Subsystem</th><th>Proven Capability Reused Directly</th><th>MiniScratch Qt-Decoupling &amp; Upgrade</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Alpha-Beta Scratch Observer</strong><br><code>controllers/engine/</code></td>
+                <td><code>scratchEnable / scratchTick</code> slipmat velocity tracking</td>
+                <td>Direct C++20 port into <code>VinylPhysicsEngine</code> + SC500 Sticker-Drift clamping</td>
+              </tr>
+              <tr>
+                <td><strong>HID Polling Layer</strong><br><code>src/controllers/hid/</code></td>
+                <td><code>HidDevice</code>, <code>HidIoThread</code>, Linux <code>hidraw</code> dedup</td>
+                <td>Port directly over <strong><code>hidapi</code></strong>; replace <code>QThread</code> with <code>std::thread</code> + SPSC FIFO</td>
+              </tr>
+              <tr>
+                <td><strong>Numark Controller Maps</strong><br><code>res/controllers/Numark_*</code></td>
+                <td>Serato SysEx handshake <code>F0 00 20 7F 03 01 F7</code>, 14-bit MSB/LSB</td>
+                <td>Direct blueprint for <code>MixtrackGoMap</code> validated against live hardware in Phase 0</td>
+              </tr>
+              <tr>
+                <td><strong>Resampler &amp; Crossfader</strong><br><code>bufferscalers/</code>, <code>enginexfader</code></td>
+                <td>Rate scaling + <strong>Bungee / RubberBand</strong> Keylock + xfade math</td>
+                <td>Upgrade scratch path → <strong>4-pt Cubic Hermite</strong>; xfade → <strong>per-sample cut-in</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Stems &amp; Built-in FX</strong><br><code>enginedeck.cpp</code>, <code>effects/</code></td>
+                <td>Multi-track <code>.stem.mp4</code> routing + Filter/Echo/Phaser/Flanger</td>
+                <td>Direct 4-stem mixer + <strong>FFmpeg</strong> decoder + Mid-Side fallback on <code>juce::dsp</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Unified GPLv3 + Local Xcode iOS Workflow -->
+        <div class="grid-2" style="flex:1;">
+          <div class="card card-emerald">
+            <div class="card-title"><span>Unified Open-Source Stack (GPL-3.0-or-later)</span><span class="pill emerald">LOCKED · FULL REUSE</span></div>
+            <ul class="clean emerald">
+              <li>Transitions repo license to <strong>GPL-3.0-or-later</strong>, cleanly unifying <strong>Mixxx (GPLv2+)</strong>, <strong>JUCE (AGPLv3)</strong>, <strong>hidapi (BSD)</strong>, <strong>RubberBand/Bungee</strong>, and <strong>FFmpeg</strong>.</li>
+              <li>Zero clean-room rewrite overhead — directly refactor proven Mixxx DSP/HID modules by stripping Qt (<code>QThread</code> → <code>std::thread</code>, <code>ControlObject</code> → <code>std::atomic</code>).</li>
+              <li>Unlocks full <strong>FFmpeg <code>.stem.mp4</code></strong> &amp; FLAC/OGG decoding on every platform including iPhone &amp; iPad!</li>
+            </ul>
+          </div>
+          <div class="card card-cyan">
+            <div class="card-title"><span>Turnkey Local Xcode iOS / iPadOS Deploy</span><span class="pill cyan">FREE APPLE ID READY</span></div>
+            <ul class="clean cyan">
+              <li><strong>Step 1:</strong> Run <code>./scripts/build_ios.sh</code> (CMake generates <code>build-ios/MiniScratch.xcodeproj</code>).</li>
+              <li><strong>Step 2:</strong> Open in Xcode → select your <strong>Personal Team (free Apple ID)</strong> or Developer Team under Signing.</li>
+              <li><strong>Step 3:</strong> Pre-wired Capabilities: <code>Audio</code> + <code>BLE MIDI</code> Background Modes &amp; <code>Files.app</code> / USB-C drive access.</li>
+              <li><strong>Step 4:</strong> Plug in iPhone/iPad &amp; press <strong>⌘R</strong> — installs both Standalone App &amp; <strong>AUv3</strong> directly!</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 11: ROADMAP & OPEN DECISIONS ===================== -->
+    <section class="slide" data-title="Phased Roadmap & Open Design Decisions" data-sub="From Phase 0 Mixtrack Go USB/MIDI capture to full 5-platform release">
+      <div class="slide-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> 10 · EXECUTION PLAN</div>
+          <h2>Phased Implementation Roadmap &amp; Decisions to Align</h2>
+          <div class="slide-sub">Direct Mixxx GPLv3 reuse + local Xcode iOS deploy locked in — de-risks hardware capture &amp; Ableton determinism first.</div>
+        </div>
+        <span class="slide-tag">15-WEEK BLUEPRINT</span>
+      </div>
+      <div class="slide-body">
+        <!-- Timeline Cards -->
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;">
+          <div class="card card-amber" style="padding:10px 11px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);font-weight:700;">PHASE 0 · WK 1</div>
+            <div style="font-size:12.5px;font-weight:700;">Hardware Probe</div>
+            <div style="font-size:11px;color:var(--text-1);line-height:1.35;">Capture Mixtrack Go VID/PID, USB/HID descriptors, MIDI CC/LED hex tables, jog resolution; set GPLv3.</div>
+          </div>
+          <div class="card" style="padding:10px 11px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);font-weight:700;">PHASE 1 · WK 2–4</div>
+            <div style="font-size:12.5px;font-weight:700;">Mixxx Core + MVP</div>
+            <div style="font-size:11px;color:var(--text-1);line-height:1.35;">Port Qt-free Mixxx physics &amp; hidapi, Cubic Hermite, BattleCrossfader, Desktop Standalone.</div>
+          </div>
+          <div class="card" style="padding:10px 11px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--emerald);font-weight:700;">PHASE 2 · WK 5–7</div>
+            <div style="font-size:12.5px;font-weight:700;">Ableton VST3/AU</div>
+            <div style="font-size:11px;color:var(--text-1);line-height:1.35;">Canonical Scratch-MIDI, MIDI Bridge, sample-accurate playback, 64↔1024 null-test CI.</div>
+          </div>
+          <div class="card" style="padding:10px 11px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--emerald);font-weight:700;">PHASE 3 · WK 8–9</div>
+            <div style="font-size:12.5px;font-weight:700;">Raspi Headless</div>
+            <div style="font-size:11px;color:var(--text-1);line-height:1.35;">Zero-X11 <code>miniscratchd</code>, ALSA RT, udev USB stick, WAV Rec, LED/PFL cues, Web UI.</div>
+          </div>
+          <div class="card" style="padding:10px 11px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:#ff77b1;font-weight:700;">PHASE 4 · WK 10–12</div>
+            <div style="font-size:12.5px;font-weight:700;">GPU UI + Stems</div>
+            <div style="font-size:11px;color:var(--text-1);line-height:1.35;">Visage Battle UI, Cut-In Calibration, Pitch Synth, Mixxx Stems + FFmpeg, Pad FX, Trainer.</div>
+          </div>
+          <div class="card card-cyan" style="padding:10px 11px;">
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--cyan);font-weight:700;">PHASE 5 · WK 13–15</div>
+            <div style="font-size:12.5px;font-weight:700;">Xcode iOS / AUv3</div>
+            <div style="font-size:11px;color:var(--text-1);line-height:1.35;">Universal App + AUv3, BLE-MIDI pairing, Stand UI, Touch Platter + Fader, Xcode deploy guide.</div>
+          </div>
+        </div>
+
+        <!-- Open Design Decisions -->
+        <div class="card" style="flex:1;justify-content:space-between;">
+          <div class="card-title"><span>4 Remaining Decisions to Confirm Before Scaffolding</span><span class="pill emerald">MIXXX GPLv3 + XCODE iOS LOCKED ✓</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;">
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span class="pill amber">Q1</span>
+              <div style="font-size:12px;color:var(--text-1);"><strong style="color:var(--text-0);">GPU UI Stack:</strong> Visage GPU (Metal/D3D11 via <code>juce-visage</code>) or pure JUCE Graphics/OpenGL for headful targets?</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span class="pill cyan">Q2</span>
+              <div style="font-size:12px;color:var(--text-1);"><strong style="color:var(--text-0);">Mixtrack Go On Hand?</strong> Ready to run our Phase 0 USB/MIDI/HID capture script to lock exact hex tables?</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span class="pill magenta">Q3</span>
+              <div style="font-size:12px;color:var(--text-1);"><strong style="color:var(--text-0);">Ableton Recording UX:</strong> Ship companion MIDI Bridge/AU-MIDI-FX, rely on Ableton MPE Mode, or both?</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span class="pill emerald">Q4</span>
+              <div style="font-size:12px;color:var(--text-1);"><strong style="color:var(--text-0);">Primary Raspberry Pi Board:</strong> Pi Zero 2 W (ultra-compact pocket battery rig) or Pi 4 / Pi 5 (extra headroom for real-time stems &amp; Web UI)?</div>
+            </div>
+          </div>
+          <div style="border-top:1px solid var(--line);padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:11px;color:var(--text-2);">
+            <span>Full technical specification in <strong style="color:var(--text-0);">docs/DESIGN_PROPOSAL.md</strong></span>
+            <span style="color:var(--emerald);">READY FOR PHASE 0 ON YOUR GO ✓</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Navigation Bar -->
+  <footer id="nav-bar">
+    <div class="nav-brand">
+      <span class="led"></span>
+      <strong>MINISCRATCH</strong>
+      <span>· Architecture &amp; UI Proposal</span>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-track" id="progress-track" title="Click to scrub slides">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <div id="slide-counter">01 / 11</div>
+    </div>
+    <div class="nav-controls">
+      <button class="btn" id="btn-prev" title="Previous Slide (Left Arrow)">← Prev</button>
+      <button class="btn" id="btn-next" title="Next Slide (Right Arrow / Space)">Next →</button>
+      <button class="btn" id="btn-overview" title="Slide Overview (O)">Grid (O)</button>
+      <button class="btn" id="btn-fs" title="Fullscreen (F)">⛶</button>
+    </div>
+  </footer>
+</div>
+
+<!-- Overview Modal -->
+<div id="overview-modal">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      <div class="eyebrow"><span class="dot"></span> SLIDE OVERVIEW</div>
+      <h2>MiniScratch Proposal Deck</h2>
+    </div>
+    <button class="btn" id="btn-close-ov">✕ Close (Esc)</button>
+  </div>
+  <div class="ov-grid" id="ov-grid"></div>
+</div>
+
+<script>
+(function() {
+  // ===== Slide Engine =====
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let current = 0;
+  const counterEl = document.getElementById('slide-counter');
+  const fillEl = document.getElementById('progress-fill');
+  const ovModal = document.getElementById('overview-modal');
+  const ovGrid = document.getElementById('ov-grid');
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function goTo(idx) {
+    idx = Math.max(0, Math.min(slides.length - 1, idx));
+    slides.forEach((s, i) => {
+      s.classList.remove('active', 'prev');
+      if (i === idx) s.classList.add('active');
+      else if (i < idx) s.classList.add('prev');
+    });
+    current = idx;
+    counterEl.textContent = `${pad(idx + 1)} / ${pad(slides.length)}`;
+    fillEl.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    document.querySelectorAll('.ov-card').forEach((c, i) => c.classList.toggle('current', i === idx));
+  }
+
+  // Build Overview Grid
+  slides.forEach((s, i) => {
+    const card = document.createElement('div');
+    card.className = 'ov-card' + (i === 0 ? ' current' : '');
+    card.innerHTML = `
+      <div class="ov-num">SLIDE ${pad(i + 1)}</div>
+      <div class="ov-title">${s.dataset.title || ''}</div>
+      <div class="ov-sub">${s.dataset.sub || ''}</div>
+    `;
+    card.addEventListener('click', () => { goTo(i); ovModal.classList.remove('open'); });
+    ovGrid.appendChild(card);
+  });
+
+  document.getElementById('btn-prev').addEventListener('click', () => goTo(current - 1));
+  document.getElementById('btn-next').addEventListener('click', () => goTo(current + 1));
+  document.getElementById('btn-overview').addEventListener('click', () => ovModal.classList.toggle('open'));
+  document.getElementById('btn-close-ov').addEventListener('click', () => ovModal.classList.remove('open'));
+  document.getElementById('btn-fs').addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+  document.getElementById('progress-track').addEventListener('click', (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const frac = (e.clientX - r.left) / r.width;
+    goTo(Math.floor(frac * slides.length));
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); goTo(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goTo(current - 1); }
+    else if (e.key === 'Home') goTo(0);
+    else if (e.key === 'End') goTo(slides.length - 1);
+    else if (e.key.toLowerCase() === 'o') ovModal.classList.toggle('open');
+    else if (e.key === 'Escape') ovModal.classList.remove('open');
+    else if (e.key.toLowerCase() === 'f') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+  });
+
+  // ===== Slide 3: Interactive Mixtrack Go Hardware Map =====
+  const hwInfo = {
+    jog: {
+      name: 'Capacitive-Touch Jog Wheels (Top + Outer Rim)',
+      desc: 'Top plate engages instant alpha-beta slipmat scratch physics with SC500 sticker-drift clamping and spinback inertia; outer rim nudges beat sync or micro-trims sticker position.',
+      shift: '<strong>Shift + Top Jog:</strong> High-speed needle-drop scrubbing through long skipless tracks.<br><strong>Shift + Outer Rim:</strong> Live FX resonance / echo feedback sweep.',
+      proto: '<strong>MIDI Mode:</strong> 14-bit Pitch Bend (anchored phase) + CC 64 Touch Gate.<br><strong>HID / Direct:</strong> 1 kHz SPSC timestamped ticks + zero drift.'
+    },
+    xfader: {
+      name: 'Battle Crossfader (Digital Mini InnoFader Curve)',
+      desc: 'Calibrated mechanical endpoints with programmable Cut-In Lag (0.5%–15%), raised-cosine 1.5 ms de-click envelope, Dual-Side Cut (SC500), Hamster reverse, Cut-Beat, and Fader Start.',
+      shift: '<strong>Shift + Crossfader:</strong> Temporary smooth blend override (or live cut-in adjust during Calibration Mode).',
+      proto: '<strong>MIDI Mode:</strong> 14-bit CC 1 + CC 33 processed per-sample.<br><strong>HID / Direct:</strong> Sub-sample per-block interpolation at 48 kHz.'
+    },
+    fadefx: {
+      name: 'Fade FX Button (Crossfader Transition FX)',
+      desc: 'Arms automatic crossfader-driven scratch & transition FX: Echo-Out, Vinyl Brake, HPF Wash, or Beat-Repeat Gate applied dynamically as you throw the crossfader.',
+      shift: '<strong>Shift + Fade FX:</strong> Cycles 4 Fade FX presets (LED blink count confirms active preset on headless Pi).',
+      proto: '<strong>MIDI Mode:</strong> CC 68 Gate + CC 13 Depth.<br><strong>LED:</strong> Solid = Armed · Rapid Flash = Active sweep.'
+    },
+    pads: {
+      name: '4 Performance Pads × 5 Modes + Pad Mode Button',
+      desc: 'Bank 1: 4 Hot Cues · Bank 2: Loops GO (1/4–4 bar) · Bank 3: Pad FX GO (Transformer Gate, Echo, Brake, Reverse) · Bank 4: Shinobi Pitch Synth · Bank 5: 4-Stem Mute/Solo.',
+      shift: '<strong>Shift + Pads:</strong> Delete Hot Cues, switch Loop size banks, secondary FX (Loop Roll / Lo-Fi), shift Pitch Synth octave, or Solo Stems.<br><strong>Shift + Pad Mode:</strong> Toggle Fader Start.',
+      proto: '<strong>MIDI Mode:</strong> Notes C1–G5 (Piano Roll editable Transformer gates & Pitch Synth!).<br><strong>LED:</strong> Bank-coded intensity + headless VU fallback.'
+    },
+    stems: {
+      name: 'Dedicated Acapella & Instrumental Stems Buttons',
+      desc: '1-button vocal isolation (Acapella) or vocal stripping (Instrumental) for native .stem.mp4 & 4-WAV packs—with automatic zero-latency Mid-Side Vocal Focus fallback on normal stereo WAV/MP3s!',
+      shift: '<strong>Shift + Acapella:</strong> Toggle Hamster Crossfader Reverse.<br><strong>Shift + Instrumental:</strong> Toggle Jog Wheel Reverse (SC500!).',
+      proto: '<strong>MIDI Mode:</strong> Notes C5–G5 + CC 75–78.<br><strong>LED:</strong> Solid lit when stem isolation or reverse mode active.'
+    },
+    pitch: {
+      name: 'Compact Tempo / Pitch Sliders (±8% to ±100%)',
+      desc: 'Continuous deck speed control scaling from tight ±8% beatmatching all the way to full SC500 ±100% Ultra-Pitch (full stop / deep vocal cuts) with anti-zipper smoothing.',
+      shift: '<strong>Shift + Pitch:</strong> Micro fine-tune offset & sticker drift zero trim.',
+      proto: '<strong>MIDI Mode:</strong> CC 4 / CC 12 (14-bit MSB/LSB when available).<br><strong>Range Cycle:</strong> Shift + Sync steps ±8 / ±16 / ±50 / ±100%.'
+    },
+    transport: {
+      name: 'Transport Cluster (Play/Pause · Cue · Sync · Shift)',
+      desc: 'Play toggles vinyl motor torque/brake ramp; Cue previews/anchors; Sync locks Beat Deck to Opposite Deck or DAW Host Tempo (VST3/AU).',
+      shift: '<strong>Shift + Play:</strong> Instant stutter start.<br><strong>Shift + Cue 2:</strong> Start/Stop 24-bit Direct WAV Recording!<br><strong>Shift + Sync:</strong> Cycle ±8/16/50/100% pitch (Hold: Keylock).',
+      proto: '<strong>MIDI Mode:</strong> Notes A1–B2 + DAW Anchor Sync pulse.<br><strong>LED:</strong> Deck 2 Cue pulses continuously while recording WAV.'
+    },
+    browse: {
+      name: 'Browse Push-Encoder & Load 1 / Load 2 Buttons',
+      desc: 'Fast-scrolls /samples/ (Deck 1) and /beats/ (Deck 2); push toggles folder ↔ track list; double-press Load fires Instant Doubles for beat juggling!',
+      shift: '<strong>Hold Browse 1s:</strong> Split ↔ Dual-Battle Topology.<br><strong>Shift + Browse Push:</strong> Flip Mode (Deck 1↔2).<br><strong>Shift + Load 2:</strong> SC500 Random Scratch Sample!',
+      proto: '<strong>MIDI Mode:</strong> Program Change / Bank Select embeds exact sample slot into DAW clip.<br><strong>Pi Headless:</strong> Audio preview in PFL.'
+    },
+    mixer: {
+      name: 'Filter / Low EQ, Channel Levels, Main & Cue Knobs',
+      desc: 'Zero-detent bipolar ZDF Color Filter (LPF/HPF) or Bass-Cut Low EQ per deck; independent Scratch vs. Beat channel balance; hardware Main & Headphone gain.',
+      shift: '<strong>Shift + Load 1:</strong> Toggle Filter ↔ Low-EQ Bass Cut mode (ideal for carving sub-bass off vocal scratch sentences).',
+      proto: '<strong>MIDI Mode:</strong> CC 74/71 (Filter) + CC 7/11 (Levels).<br><strong>Startup Sync:</strong> SysEx F0 00 20 7F 03 01 F7 reads exact positions.'
+    },
+    io: {
+      name: 'PFL Cue 1/2 · 24-bit/48kHz 4-Ch Audio · USB-C & BLE',
+      desc: 'Routes Deck 1/2 pre-fader to 3.5mm Headphone Out (Ch 3–4) while Main Out (Ch 1–2) feeds speakers/PA. Single USB-C powers & connects Pi/Desktop/iPad; Power Bank enables wireless BLE-MIDI.',
+      shift: '<strong>Shift + PFL 1:</strong> Toggle Private Headphone Metronome (Training Click, never leaks to Main Out!).<br><strong>Shift + PFL 2:</strong> Toggle Cut-Beat mode.',
+      proto: '<strong>Wired:</strong> Class-compliant USB-Audio + MIDI/HID.<br><strong>Wireless:</strong> BLE 4.2+ MIDI (5V/500mA power bank; audio on host).'
+    }
+  };
+
+  function selectHw(key) {
+    const info = hwInfo[key];
+    if (!info) return;
+    document.querySelectorAll('.hw-zone').forEach(z => z.classList.toggle('selected', z.dataset.hw === key));
+    document.getElementById('hwi-name').textContent = info.name;
+    document.getElementById('hwi-desc').innerHTML = info.desc;
+    document.getElementById('hwi-shift').innerHTML = info.shift;
+    document.getElementById('hwi-proto').innerHTML = info.proto;
+  }
+  document.querySelectorAll('.hw-zone').forEach(z => {
+    z.addEventListener('click', () => selectHw(z.dataset.hw));
+    z.addEventListener('mouseenter', () => selectHw(z.dataset.hw));
+  });
+
+  // ===== Slide 5: MIDI vs HID Tabs =====
+  document.querySelectorAll('.seg-tab[data-proto]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.seg-tab[data-proto]').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const isMidi = tab.dataset.proto === 'midi';
+      document.getElementById('proto-midi').style.display = isMidi ? 'grid' : 'none';
+      document.getElementById('proto-hid').style.display = isMidi ? 'none' : 'grid';
+    });
+  });
+
+  // ===== Slide 6: Interactive Crossfader & Battle UI Mockup =====
+  const xfState = { pos: 0.5, cutIn: 0.03, hamster: false, dualCut: false, cutBeat: false };
+  const xfRange = document.getElementById('xfader-range');
+  const cutSlider = document.getElementById('cutin-slider');
+
+  function calcGains(rawX) {
+    const x = xfState.hamster ? (1 - rawX) : rawX;
+    const c = Math.max(0.005, xfState.cutIn);
+    let gA, gB;
+    if (xfState.dualCut) {
+      // SC500 Dual-Side Cut: Deck 1 (Scratch) cuts at BOTH edges, open across center
+      const edgeL = Math.min(1, x / c);
+      const edgeR = Math.min(1, (1 - x) / c);
+      gA = Math.min(edgeL, edgeR);
+      gB = xfState.cutBeat ? Math.min(1, (1 - x) / c) : 1;
+    } else {
+      // Standard Sharp Battle Curve: D1 (Scratch) cuts at far right (or far left in Hamster)
+      gA = x >= (1 - c) ? Math.max(0, (1 - x) / c) : 1;
+      // SC500 Split Mode: Beat deck stays continuous unless Cut-Beat is enabled
+      gB = xfState.cutBeat ? (x <= c ? Math.max(0, x / c) : 1) : 1;
+    }
+    // Raised-cosine feel smoothing
+    const smooth = v => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, v)));
+    return [smooth(gA), smooth(gB)];
+  }
+
+  function renderXfader() {
+    const ptsA = [], ptsB = [];
+    for (let i = 0; i <= 100; i++) {
+      const t = i / 100;
+      const [gA, gB] = calcGains(t);
+      const px = 10 + t * 230;
+      const pyA = 96 - gA * 80;
+      const pyB = 96 - gB * 80;
+      ptsA.push(`${i === 0 ? 'M' : 'L'}${px.toFixed(1)},${pyA.toFixed(1)}`);
+      ptsB.push(`${i === 0 ? 'M' : 'L'}${px.toFixed(1)},${pyB.toFixed(1)}`);
+    }
+    document.getElementById('curve-a').setAttribute('d', ptsA.join(' '));
+    document.getElementById('curve-b').setAttribute('d', ptsB.join(' '));
+
+    const [cA, cB] = calcGains(xfState.pos);
+    const cx = 10 + xfState.pos * 230;
+    document.getElementById('xf-cursor').setAttribute('x1', cx);
+    document.getElementById('xf-cursor').setAttribute('x2', cx);
+    document.getElementById('dot-a').setAttribute('cx', cx);
+    document.getElementById('dot-a').setAttribute('cy', 96 - cA * 80);
+    document.getElementById('dot-b').setAttribute('cx', cx);
+    document.getElementById('dot-b').setAttribute('cy', 96 - cB * 80);
+
+    document.getElementById('gain-a-txt').textContent = `D1: ${Math.round(cA * 100)}%`;
+    document.getElementById('gain-b-txt').textContent = `D2: ${Math.round(cB * 100)}%`;
+    document.getElementById('xf-pos-txt').textContent = `POS: ${xfState.pos.toFixed(2)}`;
+    document.getElementById('meter-a').style.width = `${Math.round(cA * 92)}%`;
+    document.getElementById('meter-b').style.width = `${Math.round(cB * 86)}%`;
+
+    const pct = (xfState.cutIn * 100).toFixed(1);
+    document.getElementById('cutin-badge').textContent = `CUT-IN: ${pct}%`;
+    document.getElementById('cut-mm-txt').textContent = `~${(xfState.cutIn * 15).toFixed(1)} mm`;
+  }
+
+  xfRange.addEventListener('input', () => { xfState.pos = xfRange.value / 100; renderXfader(); });
+  cutSlider.addEventListener('input', () => { xfState.cutIn = cutSlider.value * 0.005; renderXfader(); });
+
+  function bindXfToggle(id, prop, cls) {
+    const el = document.getElementById(id);
+    el.addEventListener('click', () => {
+      xfState[prop] = !xfState[prop];
+      el.classList.toggle(cls, xfState[prop]);
+      renderXfader();
+    });
+  }
+  bindXfToggle('btn-hamster', 'hamster', 'on-amber');
+  bindXfToggle('btn-dualcut', 'dualCut', 'on-cyan');
+  bindXfToggle('btn-cutbeat', 'cutBeat', 'on-magenta');
+  document.getElementById('btn-fstart').addEventListener('click', (e) => e.currentTarget.classList.toggle('on-emerald'));
+  document.getElementById('rec-btn').addEventListener('click', (e) => e.currentTarget.classList.toggle('on-magenta'));
+  document.getElementById('flip-btn').addEventListener('click', (e) => e.currentTarget.classList.toggle('on-cyan'));
+  document.querySelectorAll('.stem-toggle').forEach(el => {
+    el.addEventListener('click', () => {
+      if (el.classList.contains('on-emerald')) el.classList.remove('on-emerald');
+      else if (el.classList.contains('on-cyan')) el.classList.remove('on-cyan');
+      else if (el.classList.contains('on-amber')) el.classList.remove('on-amber');
+      else if (el.classList.contains('on-magenta')) el.classList.remove('on-magenta');
+      else el.classList.add('on-emerald');
+    });
+  });
+
+  // MIDI / HID mode pill toggle on Slide 6
+  const modePill = document.getElementById('ui-mode-pill');
+  let uiIsMidi = true;
+  modePill.addEventListener('click', () => {
+    uiIsMidi = !uiIsMidi;
+    modePill.className = 'pill ' + (uiIsMidi ? 'emerald' : 'cyan');
+    modePill.textContent = uiIsMidi ? '● MIDI MODE · ABLETON SYNC' : '● HID DIRECT · 1 kHz EXCLUSIVE';
+  });
+
+  // Pad Mode bank switcher on Slide 6
+  const padBanks = {
+    cues:  [['1 · AHH','lit-a'],['2 · FRESH','lit-c'],['3 · BEEP',''],['4 · YEAH','']],
+    synth: [['C3 (0st)','lit-a'],['Eb3 (+3)','lit-a'],['F3 (+5)','lit-a'],['G3 (+7)','lit-a']],
+    fx:    [['TRANSFRM','lit-c'],['ECHO 1/2','lit-c'],['BRAKE','lit-a'],['SLIP REV','lit-a']],
+    loops: [['1/8 ROLL','lit-c'],['1/4 ROLL','lit-c'],['1/2 LOOP','lit-c'],['1 BAR','lit-c']],
+    stems: [['VOCALS','lit-a'],['DRUMS','lit-c'],['BASS','lit-c'],['MELODY','lit-a']]
+  };
+  document.querySelectorAll('#pad-mode-tabs .toggle-chip').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#pad-mode-tabs .toggle-chip').forEach(t => t.classList.remove('on-amber'));
+      tab.classList.add('on-amber');
+      const items = padBanks[tab.dataset.bank];
+      const container = document.getElementById('ui-deck1-pads');
+      container.innerHTML = items.map(([lbl, cls]) => `<div class="hw-pad ${cls}" style="height:32px;font-weight:700;">${lbl}</div>`).join('');
+    });
+  });
+
+  renderXfader();
+
+  // ===== Slide 7: Pitch Synth Pads & Scratch Pattern Trainer =====
+  document.querySelectorAll('#synth-pads button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#synth-pads button').forEach(b => b.classList.remove('on-amber'));
+      btn.classList.add('on-amber');
+      const st = Number(btn.dataset.st);
+      const ratio = Math.pow(2, st / 12).toFixed(3);
+      document.getElementById('synth-readout').textContent = `C MINOR PENT · +${st} st (${ratio}×) · ${btn.dataset.note}`;
+    });
+  });
+
+  const patterns = {
+    chirp: {
+      label: 'CHIRP · 1/8 NOTES · CLOSED AT APEX',
+      path: 'M15,52 L65,18 L115,86 L165,18 L215,86 L265,18 L315,86 L365,18 L415,86 L448,52',
+      gates: [[18,36],[78,36],[122,36],[178,36],[222,36],[278,36],[322,36],[378,36]]
+    },
+    flare2: {
+      label: '2-CLICK FLARE · 6 SOUNDS PER CYCLE',
+      path: 'M15,82 L120,16 L225,86 L335,16 L445,84',
+      gates: [[18,28],[54,28],[90,26],[126,28],[162,28],[198,26],[234,28],[270,28],[306,26],[342,28],[378,28],[414,26]]
+    },
+    crab: {
+      label: 'CRAB SCRATCH · 4-FINGER RAPID CUTS',
+      path: 'M15,84 L220,16 L250,52 L445,86',
+      gates: [[24,18],[52,18],[80,18],[108,18],[144,24],[180,24],[264,18],[292,18],[320,18],[348,18],[386,44]]
+    },
+    orbit: {
+      label: 'ORBIT · SYMMETRIC 2-CLICK FWD & REV',
+      path: 'M15,84 L125,18 L235,84 L345,18 L448,84',
+      gates: [[20,30],[60,30],[98,22],[132,30],[172,30],[210,22],[242,30],[282,30],[320,22],[352,30],[392,30]]
+    }
+  };
+
+  function renderPattern(key) {
+    const p = patterns[key];
+    document.getElementById('pat-label').textContent = p.label;
+    document.getElementById('trainer-platter').setAttribute('d', p.path);
+    const g = document.getElementById('trainer-gates');
+    g.innerHTML = p.gates.map(([x, w]) =>
+      `<rect x="${x}" y="130" width="${w}" height="24" rx="4" fill="rgba(0,229,255,0.28)" stroke="#00e5ff" stroke-width="1.5"/>`
+    ).join('');
+  }
+  document.querySelectorAll('#pattern-btns button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#pattern-btns button').forEach(b => b.classList.remove('on-cyan'));
+      btn.classList.add('on-cyan');
+      renderPattern(btn.dataset.pat);
+    });
+  });
+  renderPattern('chirp');
+})();
+</script>
+</body>
+</html>

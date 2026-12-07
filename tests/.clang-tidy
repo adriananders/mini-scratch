@@ -1,0 +1,7 @@
+---
+InheritParentConfig: true
+# Catch2 TEST_CASE() macros expand to static Catch::AutoReg registrars, which trigger
+# bugprone-throwing-static-initialization only in test translation units.
+# Production code under Source/ keeps bugprone-throwing-static-initialization strictly enabled.
+Checks: '-bugprone-throwing-static-initialization'
+...

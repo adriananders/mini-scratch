@@ -1,0 +1,10 @@
+# Windows platform configuration (Standalone + VST3; AU excluded automatically)
+if(MSVC)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    # Enable WASAPI Exclusive + ASIO support when Steinberg ASIO SDK path is supplied
+    if(DEFINED ASIO_SDK_DIR AND EXISTS "${ASIO_SDK_DIR}")
+        add_compile_definitions(JUCE_ASIO=1)
+        include_directories("${ASIO_SDK_DIR}/common")
+    endif()
+    add_compile_definitions(JUCE_WASAPI=1 JUCE_DIRECTSOUND=1)
+endif()

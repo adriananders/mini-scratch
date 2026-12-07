@@ -1,0 +1,484 @@
+name: Build, Sign & Release MiniScratch
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Pipeline mode: verify (build+test), sign (build+code-sign), or publish (full GitHub Release)'
+        type: choice
+        default: verify
+        options:
+          - verify
+          - sign
+          - publish
+      release_tag:
+        description: 'Release tag when using workflow_dispatch with mode=publish (e.g. v0.1.0; defaults to CMake VERSION)'
+        type: string
+        required: false
+        default: ''
+      build_raspi_image:
+        description: 'Build the all-in-one Raspberry Pi OS .img.xz image (always enabled on tags and mode=publish)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ============================================================================
+  # 1. macOS Universal (arm64 + x86_64) — Developer ID Signed, Notarized & Stapled
+  # ============================================================================
+  build-macos:
+    name: macOS Universal (Standalone + VST3 + AU + MIDI Bridge)
+    runs-on: macos-14
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Determine Signing Mode
+        id: sign-mode
+        run: |
+          SHOULD_SIGN="false"
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              SHOULD_SIGN="true"
+            elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && ( "${INPUT_MODE}" == "sign" || "${INPUT_MODE}" == "publish" ) ]]; then
+              SHOULD_SIGN="true"
+            fi
+          fi
+          echo "should_sign=${SHOULD_SIGN}" >> "${GITHUB_OUTPUT}"
+          echo "macOS release signing enabled: ${SHOULD_SIGN}"
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+
+      - name: Configure & Build macOS Universal (arm64 + x86_64)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DMINISCRATCH_BUILD_PLUGIN=ON \
+            -DMINISCRATCH_BUILD_BRIDGE=ON \
+            -DMINISCRATCH_BUILD_TOOLS=ON \
+            -DMINISCRATCH_BUILD_TESTS=ON \
+            -DMINISCRATCH_ENABLE_HID=ON
+          cmake --build build --parallel
+
+      - name: Run Catch2 Test Suite
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Import Apple Developer ID Certificate into Temporary Keychain
+        if: steps.sign-mode.outputs.should_sign == 'true'
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [[ -z "${APPLE_CERTIFICATE_BASE64}" || -z "${APPLE_CERTIFICATE_PASSWORD}" ]]; then
+            echo "::error::APPLE_CERTIFICATE_BASE64 and APPLE_CERTIFICATE_PASSWORD secrets are required for signed macOS releases."
+            exit 1
+          fi
+          KEYCHAIN_PATH="${RUNNER_TEMP}/miniscratch-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          CERT_PATH="${RUNNER_TEMP}/developer_id.p12"
+
+          printf '%s' "${APPLE_CERTIFICATE_BASE64}" | base64 --decode > "${CERT_PATH}"
+
+          security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -P "${APPLE_CERTIFICATE_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple: -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" $(security list-keychains -d user | tr -d '"')
+          rm -f "${CERT_PATH}"
+
+          security find-identity -v -p codesigning "${KEYCHAIN_PATH}"
+
+      - name: Sign, Notarize, Staple & Package macOS DMG + ZIP
+        env:
+          SHOULD_SIGN: ${{ steps.sign-mode.outputs.should_sign }}
+          APPLE_DEVELOPER_ID: ${{ secrets.APPLE_DEVELOPER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [[ "${SHOULD_SIGN}" == "true" ]]; then
+            if [[ -n "${APPLE_ID}" && -n "${APPLE_APP_SPECIFIC_PASSWORD}" ]]; then
+              bash ./scripts/package_macos.sh --skip-build --sign --notarize
+            else
+              echo "::warning::APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD not set; signing without notarization."
+              bash ./scripts/package_macos.sh --skip-build --sign --no-notarize
+            fi
+          else
+            bash ./scripts/package_macos.sh --skip-build --no-sign --no-notarize
+          fi
+
+      - name: Clean Up Temporary Keychain
+        if: always() && steps.sign-mode.outputs.should_sign == 'true'
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/miniscratch-signing.keychain-db" || true
+          rm -f "${RUNNER_TEMP}/developer_id.p12"
+
+      - name: Upload macOS Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniScratch-macOS-Universal
+          path: |
+            dist/MiniScratch-macOS-Universal.dmg
+            dist/MiniScratch-macOS-Universal.zip
+
+  # ============================================================================
+  # 2. Windows x64 — Standalone + VST3 + MIDI Bridge + Inno Setup Installer
+  # ============================================================================
+  build-windows:
+    name: Windows x64 (Standalone + VST3 + MIDI Bridge + Installer)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -match '^v(\d+\.\d+\.\d+)') {
+            $version = $Matches[1]
+          } elseif ((Get-Content CMakeLists.txt -Raw) -match 'VERSION\s+(\d+\.\d+\.\d+)') {
+            $version = $Matches[1]
+          } else {
+            $version = "0.1.0"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved Windows package version: $version"
+
+      - name: Configure, Build & Run Catch2 Test Suite
+        shell: pwsh
+        run: |
+          cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64 `
+            -DMINISCRATCH_BUILD_PLUGIN=ON `
+            -DMINISCRATCH_BUILD_BRIDGE=ON `
+            -DMINISCRATCH_BUILD_TOOLS=ON `
+            -DMINISCRATCH_BUILD_TESTS=ON `
+            -DMINISCRATCH_ENABLE_HID=ON
+          cmake --build build-win --config Release --parallel
+          ctest --test-dir build-win -C Release --output-on-failure
+
+      - name: Check Optional Azure Trusted Signing Configuration
+        id: azure-sign
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          $isRelease = ($env:GITHUB_EVENT_NAME -ne 'pull_request') -and (
+            ($env:GITHUB_REF -like 'refs/tags/v*') -or
+            ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and ($env:INPUT_MODE -eq 'sign' -or $env:INPUT_MODE -eq 'publish'))
+          )
+          $hasAzure = [bool]($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ACCOUNT -and $env:AZURE_SIGNING_PROFILE)
+          $enabled = if ($isRelease -and $hasAzure) { "true" } else { "false" }
+          "enabled=$enabled" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Stage, Optional PFX Sign & Package Windows ZIP + Installer
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if ("${{ steps.azure-sign.outputs.enabled }}" -eq "true") {
+            pwsh -File ./scripts/package_windows.ps1 -BuildDir build-win -Version "${{ steps.ver.outputs.version }}" -SkipInstaller
+          } else {
+            pwsh -File ./scripts/package_windows.ps1 -BuildDir build-win -Version "${{ steps.ver.outputs.version }}"
+          }
+
+      - name: Azure Trusted Signing (Staged Binaries & VST3)
+        if: steps.azure-sign.outputs.enabled == 'true'
+        uses: azure/trusted-signing-action@v0.5.10
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files-folder: dist/MiniScratch-Windows-x64
+          files-folder-filter: exe,vst3
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Rebuild ZIP & Inno Setup Installer After Azure Signing
+        if: steps.azure-sign.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\MiniScratch-Windows-x64\*" -DestinationPath "dist\MiniScratch-Windows-x64.zip" -Force
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            "/DMyAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DStageDir=$(Resolve-Path dist\MiniScratch-Windows-x64)" `
+            "/DOutputDir=$(Resolve-Path dist)" `
+            packaging\windows\miniscratch.iss
+
+      - name: Azure Trusted Signing (Inno Setup Installer)
+        if: steps.azure-sign.outputs.enabled == 'true'
+        uses: azure/trusted-signing-action@v0.5.10
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files: dist/MiniScratch-Windows-x64-Setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Upload Windows Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniScratch-Windows-x64
+          path: |
+            dist/MiniScratch-Windows-x64.zip
+            dist/MiniScratch-Windows-x64-Setup.exe
+
+  # ============================================================================
+  # 3. Linux Desktop x86_64 — Standalone + VST3 + MIDI Bridge + Headless Daemon
+  # ============================================================================
+  build-linux:
+    name: Linux Desktop x86_64 (Standalone + VST3 + Headless)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Audio, X11 & HID Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config xvfb \
+            libasound2-dev libudev-dev libfreetype6-dev libfontconfig1-dev \
+            libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxcomposite-dev libxrender-dev
+
+      - name: Build, Test & Package Linux x86_64 Tarball
+        run: bash ./scripts/package_linux.sh
+
+      - name: Upload Linux Desktop Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniScratch-Linux-x86_64
+          path: dist/MiniScratch-Linux-x86_64.tar.gz
+
+  # ============================================================================
+  # 4. Steam Deck (SteamOS x86_64 Gaming Mode Native Linux Bundle)
+  # ============================================================================
+  build-steamdeck:
+    name: Steam Deck (SteamOS x86_64 Gaming Mode)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install SteamOS-Compatible Audio, X11 & HID Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config xvfb \
+            libasound2-dev libudev-dev libfreetype6-dev libfontconfig1-dev \
+            libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxcomposite-dev libxrender-dev
+
+      - name: Build, Test & Package Steam Deck Tarball
+        run: xvfb-run -a bash ./scripts/build_steamdeck.sh
+
+      - name: Upload Steam Deck Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniScratch-SteamDeck-x86_64
+          path: dist/MiniScratch-SteamDeck-x86_64.tar.gz
+
+  # ============================================================================
+  # 5. Raspberry Pi 64-bit (arm64) — Individual VST3 Plugins, Standalone/Headless,
+  #    and All-in-One Raspberry Pi OS Image (.img.xz) for Raspberry Pi Imager
+  # ============================================================================
+  build-raspi:
+    name: Raspberry Pi arm64 (VST3 Plugins + Standalone + RaspiOS Imager Image)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Determine Whether to Build All-in-One RaspiOS Disk Image
+        id: img-mode
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_BUILD_IMG: ${{ inputs.build_raspi_image }}
+        run: |
+          BUILD_IMG="false"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            BUILD_IMG="true"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && ( "${INPUT_MODE}" == "publish" || "${INPUT_BUILD_IMG}" == "true" ) ]]; then
+            BUILD_IMG="true"
+          fi
+          echo "build_image=${BUILD_IMG}" >> "${GITHUB_OUTPUT}"
+          echo "Build Raspberry Pi OS .img.xz image: ${BUILD_IMG}"
+
+      - name: Enable ARM64 QEMU binfmt_misc Support
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Cross-Compile & Package Raspberry Pi ARM64 VST3 Plugins + Standalone
+        run: bash ./scripts/build_raspi_release.sh --docker
+
+      - name: Upload Raspberry Pi ARM64 Plugins & Standalone Tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniScratch-Raspi-arm64-Packages
+          path: |
+            dist/MiniScratch-Raspi-arm64-VST3-Plugins.tar.gz
+            dist/MiniScratch-Raspi-arm64-Standalone.tar.gz
+
+      - name: Free Disk Space & Install OS Image Builder Dependencies
+        if: steps.img-mode.outputs.build_image == 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-user-static parted e2fsprogs dosfstools xz-utils curl
+          df -h
+
+      - name: Build All-in-One Raspberry Pi OS Image (.img.xz for Raspberry Pi Imager)
+        if: steps.img-mode.outputs.build_image == 'true'
+        run: |
+          sudo bash ./packaging/raspi/build_raspi_image.sh \
+            --stage-dir dist/raspi-arm64-stage \
+            --output dist/MiniScratch-RaspiOS-arm64.img.xz
+          sudo chown "${USER}:${USER}" dist/MiniScratch-RaspiOS-arm64.img.xz dist/MiniScratch-RaspiOS-arm64.img.xz.sha256
+
+      - name: Upload All-in-One Raspberry Pi OS Image Artifact
+        if: steps.img-mode.outputs.build_image == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniScratch-RaspiOS-arm64-Image
+          path: |
+            dist/MiniScratch-RaspiOS-arm64.img.xz
+            dist/MiniScratch-RaspiOS-arm64.img.xz.sha256
+
+  # ============================================================================
+  # 6. Automated GitHub Release (Tag Push v* or workflow_dispatch mode=publish)
+  # ============================================================================
+  release:
+    name: Publish GitHub Release
+    needs: [ build-macos, build-windows, build-linux, build-steamdeck, build-raspi ]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Release Tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            TAG_NAME="${INPUT_TAG}"
+          else
+            VER="$(grep -E '^\s*VERSION\s+[0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -n1 | awk '{print $2}')"
+            TAG_NAME="v${VER:-0.1.0}"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "Publishing GitHub Release for tag: ${TAG_NAME}"
+
+      - name: Download All Built Release Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 Checksums (and Optional GPG Signature)
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          cd release-assets
+          rm -f SHA256SUMS.txt SHA256SUMS.txt.asc MiniScratch-RaspiOS-arm64.img.xz.sha256
+          sha256sum ./* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          if [[ -n "${GPG_PRIVATE_KEY}" ]]; then
+            printf '%s' "${GPG_PRIVATE_KEY}" | gpg --batch --import
+            if [[ -n "${GPG_PASSPHRASE}" ]]; then
+              printf '%s' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign SHA256SUMS.txt
+            else
+              gpg --batch --yes --armor --detach-sign SHA256SUMS.txt
+            fi
+          fi
+
+      - name: Prepare Release Notes
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## MiniScratch — GlitchyGloomy Release
+
+          Cross-platform portablism & DAW-recordable scratch instrument for the **Numark MixTrack Go**.
+
+          ### Downloads by Platform
+
+          | Platform | Package | Contents |
+          | :--- | :--- | :--- |
+          | **macOS (Apple Silicon & Intel)** | `MiniScratch-macOS-Universal.dmg` / `.zip` | **Apple Developer ID code-signed, notarized & stapled** Universal (`arm64` + `x86_64`) Standalone apps (`MiniScratch.app`, `MiniScratch MIDI Bridge.app`), `VST3`, `AU` (`.component`), `miniscratch_probe`, `miniscratchd`, and `Install_Plugins.command` |
+          | **Windows (x64)** | `MiniScratch-Windows-x64-Setup.exe` / `.zip` | Installer & portable ZIP containing `MiniScratch.exe`, `MiniScratch MIDI Bridge.exe`, `VST3` plugins, `miniscratch_probe.exe`, and `miniscratchd.exe` |
+          | **Linux Desktop (x86_64)** | `MiniScratch-Linux-x86_64.tar.gz` | Standalone GUI, `MiniScratch MIDI Bridge`, `VST3` plugins, `miniscratchd` headless daemon, `miniscratch_probe`, `udev` rules, and `install_linux.sh` |
+          | **Raspberry Pi (64-bit ARM64) — All-in-One OS Image** | `MiniScratch-RaspiOS-arm64.img.xz` | Ready-to-flash **Raspberry Pi OS 64-bit** image for **Raspberry Pi Imager** (`Choose OS -> Use custom`). Preconfigured with RT `miniscratchd` boot daemon, Web UI (`http://<hostname>.local:8080`), USB stick auto-mount, plus preinstalled Standalone & `VST3` plugins |
+          | **Raspberry Pi (64-bit ARM64) — Individual VST3 Plugins** | `MiniScratch-Raspi-arm64-VST3-Plugins.tar.gz` | `MiniScratch.vst3` & `MiniScratch MIDI Bridge.vst3` for REAPER, Ardour, Carla, etc. (`./install_vst3.sh`) |
+          | **Raspberry Pi (64-bit ARM64) — Standalone & Headless** | `MiniScratch-Raspi-arm64-Standalone.tar.gz` | Standalone GUI (`MiniScratch`, `MiniScratch MIDI Bridge`), headless RT daemon (`miniscratchd`), `miniscratch_probe`, `udev` rules & `install_raspi.sh` |
+          | **Steam Deck (SteamOS x86_64)** | `MiniScratch-SteamDeck-x86_64.tar.gz` | Native SteamOS Gaming Mode Standalone + one-command Non-Steam shortcut installer (`./install_steamdeck.sh`) |
+
+          ### iOS / iPadOS (Source-Only)
+          iOS and iPadOS (`Standalone` + `AUv3`) are distributed as **source code only** (not published on the App Store). To install on your own iPhone or iPad with a free Apple ID or Apple Developer account:
+          ```bash
+          git clone https://github.com/adriananders/mini-scratch.git
+          cd mini-scratch
+          ./scripts/build_ios.sh
+          open build-ios/MiniScratch.xcodeproj
+          ```
+
+          ### Flashing the Raspberry Pi OS Image
+          1. Open **Raspberry Pi Imager**.
+          2. Choose your Raspberry Pi device (Pi 3B+, Pi 4, Pi 5, Pi Zero 2 W, CM4/CM5).
+          3. Select **Operating System -> Use custom** and pick `MiniScratch-RaspiOS-arm64.img.xz`.
+          4. Choose your microSD card, optionally configure Wi-Fi / hostname / SSH / username in **OS Customisation**, and click **Write**.
+          5. Boot the Pi, plug in your Numark MixTrack Go over USB, and open `http://<hostname>.local:8080` from any phone or laptop on the same network.
+
+          ### Integrity Verification
+          Verify downloaded files against `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt` on macOS or `sha256sum -c SHA256SUMS.txt` on Linux).
+          EOF
+
+      - name: Create / Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: MiniScratch ${{ steps.meta.outputs.tag_name }}
+          body_path: release-notes.md
+          generate_release_notes: true
+          files: release-assets/*
